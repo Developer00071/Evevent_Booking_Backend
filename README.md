@@ -3,7 +3,7 @@
 REST API for event booking: venues, organizers, categories, events, ticket types,
 orders with a 15-minute reservation, tickets with check-in, reviews and sales reports.
 
-**Stack:** .NET 10 · ASP.NET Core Web API · EF Core 10 · PostgreSQL · JWT · Redis (HybridCache) · FluentValidation · Serilog · Swagger
+**Stack:** .NET 10 · ASP.NET Core Web API · EF Core 10 · PostgreSQL · JWT · Redis (HybridCache, queue, locks) · MailKit · FluentValidation · Serilog · Swagger
 
 > The full README (architecture, DB schema, endpoints, Docker, security) is coming in later stages.
 
@@ -55,7 +55,7 @@ All configuration keys with placeholder values are listed in
 | `Jwt` | `Key` | yes |
 | `Jwt` | `Issuer`, `Audience`, `AccessTokenMinutes`, `RefreshTokenDays` | no |
 | `Smtp` | `Username`, `Password` | yes |
-| `Smtp` | `Host`, `Port`, `UseSsl`, `From`, `FromName` | no |
+| `Smtp` | `DeliveryMethod` (`Smtp` or `PickupDirectory`), `Host`, `Port`, `UseSsl`, `From`, `FromName`, `PickupDirectory`, `MaxAttempts` | no |
 | `Cors` | `AllowedOrigins` (array of frontend URLs) | no |
 | `Database` | `MigrateOnStartup`, `SeedDemoData` (`true` in Development) | no |
 | `Seed` | `AdminEmail`, `AdminPassword` — creates the first admin in production | yes (password) |
@@ -141,6 +141,69 @@ event details (1 min) and categories (1 h). Entries are invalidated by tags: cha
 and the catalog; creating, cancelling or expiring an order clears the details of that event (ticket availability).
 Without Redis the API works with the in-memory cache only.
 
+## Email
+
+Transactional emails with responsive HTML templates (`Infrastructure/Email/Templates`, every value HTML-encoded)
+and a plain-text alternative:
+
+| Email | When |
+|---|---|
+| Confirm your email | after registration / "resend confirmation" |
+| Reset your password | "forgot password" |
+| Your tickets (order #N) | after an order is paid: ticket types, codes, total |
+| Event cancelled | to every buyer when the organizer cancels an event (with refund amount) |
+
+**Delivery never blocks or breaks a request.** The service renders the email and puts it into a queue;
+the `EmailDispatcher` background worker sends it with MailKit, retries with exponential backoff
+(`Smtp:MaxAttempts`) and logs failures. With Redis configured the queue is a durable Redis list
+(reliable-queue pattern: survives restarts, shared by all instances, failed emails go to `eventbooking:emails:dead`);
+without Redis an in-memory channel is used.
+
+### Checking emails during development
+
+**Default (no setup):** in Development `Smtp:DeliveryMethod` is `PickupDirectory` — every email is saved as an
+`.eml` file into the `.emails/` folder in the repository root (git-ignored). Open it with Outlook / Thunderbird or
+drag it into the browser.
+
+**Mailpit (local SMTP with a web inbox):** download the single binary from
+[mailpit releases](https://github.com/axllent/mailpit/releases) (or `docker run -p 1025:1025 -p 8025:8025 axllent/mailpit`), run it and switch to SMTP:
+
+```bash
+dotnet user-secrets set "Smtp:DeliveryMethod" "Smtp" --project WebApi
+# Host/Port are already localhost:1025 in appsettings.Development.json; inbox: http://localhost:8025
+```
+
+**Mailtrap (sandbox inbox in the cloud):** create a free inbox at mailtrap.io → *SMTP settings*:
+
+```bash
+dotnet user-secrets set "Smtp:DeliveryMethod" "Smtp" --project WebApi
+dotnet user-secrets set "Smtp:Host" "sandbox.smtp.mailtrap.io" --project WebApi
+dotnet user-secrets set "Smtp:Port" "587" --project WebApi
+dotnet user-secrets set "Smtp:UseSsl" "true" --project WebApi
+dotnet user-secrets set "Smtp:Username" "<mailtrap-username>" --project WebApi
+dotnet user-secrets set "Smtp:Password" "<mailtrap-password>" --project WebApi
+```
+
+**Gmail (real delivery):** enable 2-Step Verification, create an *App password* (Google Account → Security →
+App passwords) and use it instead of your normal password:
+
+```bash
+dotnet user-secrets set "Smtp:DeliveryMethod" "Smtp" --project WebApi
+dotnet user-secrets set "Smtp:Host" "smtp.gmail.com" --project WebApi
+dotnet user-secrets set "Smtp:Port" "587" --project WebApi
+dotnet user-secrets set "Smtp:UseSsl" "true" --project WebApi
+dotnet user-secrets set "Smtp:Username" "you@gmail.com" --project WebApi
+dotnet user-secrets set "Smtp:Password" "<16-character-app-password>" --project WebApi
+dotnet user-secrets set "Smtp:From" "you@gmail.com" --project WebApi
+```
+
+## Background jobs
+
+| Job | What it does | Multiple instances |
+|---|---|---|
+| `EmailDispatcher` | Sends queued emails with retries | Redis queue is shared; each email is taken by one instance |
+| `OrderExpirationService` | Every minute expires unpaid orders older than 15 minutes and releases their tickets | Redis lock (`SET NX` with expiry) — runs on one instance at a time |
+
 ## Security
 
 | Area | Implementation |
@@ -154,7 +217,7 @@ Without Redis the API works with the in-memory cache only.
 | Rate limiting | Login, registration, confirmation and password endpoints: 10 requests/min per IP, `429` with `Retry-After` |
 | Transport & headers | HTTPS redirection + HSTS outside Development; CORS only for configured frontend origins; `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` |
 | Input | Only DTOs are bound (no mass assignment), FluentValidation on every input, EF Core parameterized queries (LIKE patterns escaped) |
-| Secrets & logs | No secrets in the repository (User Secrets / environment variables); passwords and tokens are never logged (email links are logged only in Development until SMTP is configured) |
+| Secrets & logs | No secrets in the repository (User Secrets / environment variables); passwords, tokens and email contents are never logged |
 
 ### Roles and endpoints
 

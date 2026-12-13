@@ -16,7 +16,7 @@ public interface IOrderRepository
     /// <summary>Tracked pending orders created before <paramref name="createdBefore"/>, with tickets and ticket types.</summary>
     Task<List<Order>> GetPendingCreatedBeforeAsync(DateTime createdBefore, CancellationToken cancellationToken);
 
-    /// <summary>Tracked pending and paid orders that contain tickets for the event.</summary>
+    /// <summary>Tracked pending and paid orders that contain tickets for the event, with attendees, tickets and ticket types.</summary>
     Task<List<Order>> GetActiveForEventAsync(int eventId, CancellationToken cancellationToken);
     void Add(Order order);
 }

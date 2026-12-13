@@ -1,11 +1,14 @@
 using Application.Abstractions.Caching;
 using Application.Abstractions.Email;
+using Application.Abstractions.Locking;
 using Application.Abstractions.Security;
+using Application.Options;
 using Application.Abstractions.Persistence;
 using Infrastructure.Caching;
 using Infrastructure.Data;
 using Infrastructure.Email;
 using Infrastructure.HealthChecks;
+using Infrastructure.Locking;
 using Infrastructure.Repositories;
 using Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
@@ -20,8 +23,9 @@ namespace Infrastructure;
 public static class DependencyInjection
 {
     /// <summary>
-    /// Registers EF Core (PostgreSQL), repositories, unit of work, HybridCache (with Redis as L2 when
-    /// "ConnectionStrings:Redis" is set, otherwise memory only) and health checks.
+    /// Registers EF Core (PostgreSQL), repositories, unit of work, security services, emails, HybridCache and health checks.
+    /// When "ConnectionStrings:Redis" is set, Redis is used as the L2 cache, the email queue and the lock store;
+    /// otherwise everything falls back to in-process implementations.
     /// </summary>
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
@@ -51,7 +55,15 @@ public static class DependencyInjection
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<ITokenService, JwtTokenService>();
-        services.AddScoped<IEmailService, LoggingEmailService>();
+
+        // Emails: rendered and queued by the request, delivered by a background worker.
+        services.AddSingleton<EmailTemplateRenderer>();
+        services.AddSingleton<IEmailService, QueuedEmailService>();
+        services.AddSingleton<IEmailSender>(provider =>
+            provider.GetRequiredService<SmtpOptions>().DeliveryMethod == EmailDeliveryMethod.PickupDirectory
+                ? ActivatorUtilities.CreateInstance<PickupDirectoryEmailSender>(provider)
+                : ActivatorUtilities.CreateInstance<SmtpEmailSender>(provider));
+        services.AddHostedService<EmailDispatcher>();
 
         var healthChecks = services.AddHealthChecks()
             .AddDbContextCheck<AppDbContext>("postgresql", HealthStatus.Unhealthy);
@@ -83,6 +95,15 @@ public static class DependencyInjection
 
             // Without Redis the API still works (memory cache only), so the check reports Degraded, not Unhealthy.
             healthChecks.AddCheck<RedisHealthCheck>("redis", HealthStatus.Degraded);
+
+            // Shared by all instances: durable email queue and locks for background jobs.
+            services.AddSingleton<IEmailQueue, RedisEmailQueue>();
+            services.AddSingleton<IDistributedLock, RedisDistributedLock>();
+        }
+        else
+        {
+            services.AddSingleton<IEmailQueue, InMemoryEmailQueue>();
+            services.AddSingleton<IDistributedLock, InProcessDistributedLock>();
         }
 
         return services;

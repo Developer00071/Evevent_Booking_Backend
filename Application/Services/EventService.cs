@@ -1,4 +1,5 @@
 using Application.Abstractions.Caching;
+using Application.Abstractions.Email;
 using Application.Abstractions.Persistence;
 using Application.Abstractions.Security;
 using Application.Common;
@@ -24,6 +25,7 @@ public class EventService(
     IUnitOfWork unitOfWork,
     ICacheService cache,
     ICurrentUser currentUser,
+    IEmailService emailService,
     TimeProvider timeProvider) : IEventService
 {
     private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
@@ -121,6 +123,9 @@ public class EventService(
 
     public async Task CancelAsync(int id, CancellationToken cancellationToken = default)
     {
+        var notifications = new List<(string Email, string Name, int OrderId, decimal Refund)>();
+        var title = string.Empty;
+        var startDate = default(DateTime);
         await unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             var eventEntity = await eventRepository.GetByIdAsync(id, ct)
@@ -133,6 +138,12 @@ public class EventService(
 
             // Release all reserved and sold tickets of the event.
             var orders = await orderRepository.GetActiveForEventAsync(id, ct);
+            notifications = orders
+                .Select(order => (order.Attendee.Email, order.Attendee.FullName, order.Id,
+                    order.Status == OrderStatus.Paid ? order.TotalAmount : 0m))
+                .ToList();
+            title = eventEntity.Title;
+            startDate = eventEntity.StartDate;
             foreach (var order in orders)
             {
                 order.Status = OrderStatus.Cancelled;
@@ -146,6 +157,12 @@ public class EventService(
             await unitOfWork.SaveChangesAsync(ct);
         }, cancellationToken);
         await InvalidateEventAsync(id, cancellationToken);
+
+        // Emails are sent only after the transaction committed (never for a rolled-back cancellation).
+        foreach (var (email, name, orderId, refund) in notifications)
+        {
+            await emailService.SendEventCancelledAsync(email, name, title, startDate, orderId, refund, cancellationToken);
+        }
     }
 
     public async Task DeleteAsync(int id, CancellationToken cancellationToken = default)

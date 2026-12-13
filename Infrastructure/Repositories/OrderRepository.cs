@@ -42,6 +42,7 @@ public class OrderRepository(AppDbContext dbContext) : IOrderRepository
         dbContext.Orders
             .Where(order => (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Paid) &&
                 order.Tickets.Any(ticket => ticket.TicketType.EventId == eventId))
+            .Include(order => order.Attendee)
             .Include(order => order.Tickets).ThenInclude(ticket => ticket.TicketType)
             .ToListAsync(cancellationToken);
 

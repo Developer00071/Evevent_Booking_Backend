@@ -53,3 +53,6 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Development emails saved by the pickup-directory sender
+.emails/

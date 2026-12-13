@@ -1,4 +1,5 @@
 using Application.Abstractions.Caching;
+using Application.Abstractions.Email;
 using Application.Abstractions.Persistence;
 using Application.Abstractions.Security;
 using Application.Common;
@@ -18,6 +19,7 @@ public class OrderService(
     IUnitOfWork unitOfWork,
     ICacheService cache,
     ICurrentUser currentUser,
+    IEmailService emailService,
     TimeProvider timeProvider) : IOrderService
 {
     private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
@@ -123,6 +125,14 @@ public class OrderService(
         order.Status = OrderStatus.Paid;
         order.PaidAt = UtcNow;
         await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        // Queued and sent in the background: a mail server problem does not affect the payment.
+        var attendee = await attendeeRepository.GetByIdAsync(order.AttendeeId, cancellationToken);
+        var paidOrder = await orderRepository.GetDtoAsync(id, cancellationToken);
+        if (attendee is not null && paidOrder is not null)
+        {
+            await emailService.SendOrderConfirmationAsync(attendee.Email, attendee.FullName, paidOrder, cancellationToken);
+        }
     }
 
     public async Task CancelAsync(int id, CancellationToken cancellationToken = default)

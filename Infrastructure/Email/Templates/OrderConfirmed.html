@@ -1,0 +1,16 @@
+<h1 style="margin:0 0 16px;font-size:22px;">Your tickets are confirmed &#127881;</h1>
+<p style="margin:0 0 16px;">Hi {{Name}},</p>
+<p style="margin:0 0 24px;">Payment for order <strong>#{{OrderId}}</strong> was received. Here are your tickets for <strong>{{EventTitle}}</strong>.</p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-size:14px;margin:0 0 24px;">
+  <tr style="background-color:#f3f4f6;">
+    <th align="left" style="padding:10px;">Ticket</th>
+    <th align="left" style="padding:10px;">Code</th>
+    <th align="right" style="padding:10px;">Price</th>
+  </tr>
+  {{TicketRows}}
+  <tr>
+    <td colspan="2" style="padding:10px;font-weight:700;border-top:2px solid #e5e7eb;">Total</td>
+    <td align="right" style="padding:10px;font-weight:700;border-top:2px solid #e5e7eb;">{{Total}}</td>
+  </tr>
+</table>
+<p style="margin:0;color:#6b7280;font-size:13px;">Show the ticket code (or its QR code) at the entrance. Check-in opens two hours before the event starts.</p>
