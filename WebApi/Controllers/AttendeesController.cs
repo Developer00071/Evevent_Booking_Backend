@@ -5,39 +5,61 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace WebApi.Controllers;
 
+/// <summary>People who buy tickets.</summary>
 [ApiController]
-[Route("attendees")]
+[Route("api/attendees")]
+[Produces("application/json")]
 public class AttendeesController(IAttendeeService attendeeService) : ControllerBase
 {
-    [HttpPost]
-    public async Task<IResult> AddAttendee(AttendeeCreateDto dto)
-    {
-        var attendee = await attendeeService.AddAttendee(dto);
-        return Results.Created("/attendees", attendee);
-    }
-
+    /// <summary>Returns attendees.</summary>
     [HttpGet]
-    public async Task<IResult> GetAttendees([FromQuery] PageRequest pageRequest)
+    [ProducesResponseType<Response<PagedResponse<AttendeeDto>>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<Response<PagedResponse<AttendeeDto>>>> GetAttendees(
+        [FromQuery] PageRequest pageRequest, CancellationToken cancellationToken)
     {
-        return Results.Ok(await attendeeService.GetAttendees(pageRequest));
+        return Ok(Response<PagedResponse<AttendeeDto>>.Ok(await attendeeService.GetPagedAsync(pageRequest, cancellationToken)));
     }
 
+    /// <summary>Registers an attendee. The email must be unique.</summary>
+    [HttpPost]
+    [ProducesResponseType<Response<AttendeeDto>>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<Response<AttendeeDto>>> CreateAttendee(CreateAttendeeDto dto, CancellationToken cancellationToken)
+    {
+        var attendee = await attendeeService.CreateAsync(dto, cancellationToken);
+        return Created($"/api/attendees/{attendee.Id}", Response<AttendeeDto>.Ok(attendee, "Attendee registered."));
+    }
+
+    /// <summary>Creates or replaces the attendee profile.</summary>
     [HttpPut("{id:int}/profile")]
-    public async Task<IResult> UpdateProfile(int id, AttendeeProfileDto dto)
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateProfile(int id, UpdateAttendeeProfileDto dto, CancellationToken cancellationToken)
     {
-        await attendeeService.UpdateAttendeeProfile(id, dto);
-        return Results.NoContent();
+        await attendeeService.UpdateProfileAsync(id, dto, cancellationToken);
+        return NoContent();
     }
 
+    /// <summary>Returns the attendee's orders, newest first.</summary>
     [HttpGet("{id:int}/orders")]
-    public async Task<IResult> GetOrders(int id, [FromQuery] PageRequest pageRequest)
+    [ProducesResponseType<Response<PagedResponse<OrderDto>>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<Response<PagedResponse<OrderDto>>>> GetOrders(
+        int id, [FromQuery] PageRequest pageRequest, CancellationToken cancellationToken)
     {
-        return Results.Ok(await attendeeService.GetAttendeeOrders(id, pageRequest));
+        return Ok(Response<PagedResponse<OrderDto>>.Ok(await attendeeService.GetOrdersAsync(id, pageRequest, cancellationToken)));
     }
 
+    /// <summary>Returns the attendee's tickets, newest first.</summary>
     [HttpGet("{id:int}/tickets")]
-    public async Task<IResult> GetTickets(int id, [FromQuery] PageRequest pageRequest)
+    [ProducesResponseType<Response<PagedResponse<TicketDto>>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<Response<PagedResponse<TicketDto>>>> GetTickets(
+        int id, [FromQuery] PageRequest pageRequest, CancellationToken cancellationToken)
     {
-        return Results.Ok(await attendeeService.GetAttendeeTickets(id, pageRequest));
+        return Ok(Response<PagedResponse<TicketDto>>.Ok(await attendeeService.GetTicketsAsync(id, pageRequest, cancellationToken)));
     }
 }

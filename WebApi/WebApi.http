@@ -1,6 +1,25 @@
-@WebApi_HostAddress = http://localhost:5147
+@host = http://localhost:5147
 
-GET {{WebApi_HostAddress}}/weatherforecast/
-Accept: application/json
+### Health
+GET {{host}}/health
 
-###
+### Event catalog (filters, sorting, paging)
+GET {{host}}/api/events?city=New York&sortBy=price&sortDir=asc&page=1&pageSize=10
+
+### Event details
+GET {{host}}/api/events/1
+
+### Create an order (tickets reserved for 15 minutes)
+POST {{host}}/api/orders
+Content-Type: application/json
+
+{
+  "attendeeId": 1,
+  "items": [{ "ticketTypeId": 1, "quantity": 2 }]
+}
+
+### Pay the order
+POST {{host}}/api/orders/1/pay
+
+### Sales report
+GET {{host}}/api/reports/events/8/sales

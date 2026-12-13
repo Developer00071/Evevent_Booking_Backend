@@ -5,13 +5,19 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace WebApi.Controllers;
 
+/// <summary>Event categories (cached).</summary>
 [ApiController]
-[Route("categories")]
+[Route("api/categories")]
+[Produces("application/json")]
 public class CategoriesController(ICategoryService categoryService) : ControllerBase
 {
+    /// <summary>Returns categories ordered by name.</summary>
     [HttpGet]
-    public async Task<IResult> GetCategories([FromQuery] PageRequest pageRequest)
+    [ProducesResponseType<Response<PagedResponse<CategoryDto>>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<Response<PagedResponse<CategoryDto>>>> GetCategories(
+        [FromQuery] PageRequest pageRequest, CancellationToken cancellationToken)
     {
-        return Results.Ok(await categoryService.GetCategories(pageRequest));
+        return Ok(Response<PagedResponse<CategoryDto>>.Ok(await categoryService.GetPagedAsync(pageRequest, cancellationToken)));
     }
 }

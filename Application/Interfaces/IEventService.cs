@@ -5,14 +5,14 @@ namespace Application.Interfaces;
 
 public interface IEventService
 {
-    Task<PagedResponse<EventDto>> GetEvents(string? city, int? categoryId, DateTime? dateFrom, DateTime? dateTo, decimal? maxPrice, string? search, string sortBy, string sortDir, PageRequest pageRequest);
-    Task<EventDetailsDto> GetEvent(int id);
-    Task<EventDto> AddEvent(EventCreateDto dto);
-    Task UpdateEvent(int id, EventUpdateDto dto);
-    Task PublishEvent(int id);
-    Task CancelEvent(int id);
-    Task DeleteEvent(int id);
-    Task<TicketTypeDto> AddTicketType(int eventId, TicketTypeCreateDto dto);
-    Task<PagedResponse<ReviewDto>> GetReviews(int eventId, PageRequest pageRequest);
-    Task<ReviewDto> AddReview(int eventId, ReviewCreateDto dto);
+    Task<PagedResponse<EventDto>> GetCatalogAsync(EventQueryParameters parameters, CancellationToken cancellationToken = default);
+    Task<EventDetailsDto> GetDetailsAsync(int id, CancellationToken cancellationToken = default);
+    Task<EventDto> CreateAsync(CreateEventDto dto, CancellationToken cancellationToken = default);
+    Task UpdateAsync(int id, UpdateEventDto dto, CancellationToken cancellationToken = default);
+    Task PublishAsync(int id, CancellationToken cancellationToken = default);
+    Task CancelAsync(int id, CancellationToken cancellationToken = default);
+    Task DeleteAsync(int id, CancellationToken cancellationToken = default);
+    Task<TicketTypeDto> AddTicketTypeAsync(int eventId, CreateTicketTypeDto dto, CancellationToken cancellationToken = default);
+    Task<PagedResponse<ReviewDto>> GetReviewsAsync(int eventId, PageRequest pageRequest, CancellationToken cancellationToken = default);
+    Task<ReviewDto> AddReviewAsync(int eventId, CreateReviewDto dto, CancellationToken cancellationToken = default);
 }

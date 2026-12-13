@@ -1,17 +1,25 @@
+using Application.Abstractions.Persistence;
+using Application.Common;
+using Application.DTOs;
 using Domain.Entities;
-using Domain.Interfaces;
+using Domain.Enums;
 using Infrastructure.Data;
+using Infrastructure.Queries;
 using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure.Repositories;
 
-public class ReviewRepository(AppDbContext appDbContext) : IReviewRepository
+public class ReviewRepository(AppDbContext dbContext) : IReviewRepository
 {
-    public IQueryable<Review> GetQuery() => appDbContext.Reviews;
-    public Task<List<Review>> GetReviews() => appDbContext.Reviews.ToListAsync();
-    public async Task<Review?> GetReview(int id) => await appDbContext.Reviews.FindAsync(id);
-    public Task AddReview(Review review) => appDbContext.Reviews.AddAsync(review).AsTask();
-    public void UpdateReview(Review review) => appDbContext.Reviews.Update(review);
-    public void DeleteReview(Review review) => appDbContext.Reviews.Remove(review);
-    public Task<int> SaveChangesAsync() => appDbContext.SaveChangesAsync();
+    public Task<PagedResponse<ReviewDto>> GetByEventPagedAsync(int eventId, PageRequest pageRequest, CancellationToken cancellationToken) =>
+        dbContext.Reviews.AsNoTracking()
+            .Where(review => review.EventId == eventId)
+            .OrderByDescending(review => review.CreatedAt).ThenByDescending(review => review.Id)
+            .Select(Projections.Review)
+            .ToPagedResponseAsync(pageRequest, cancellationToken);
+
+    public Task<bool> ExistsAsync(int eventId, int attendeeId, CancellationToken cancellationToken) =>
+        dbContext.Reviews.AnyAsync(review => review.EventId == eventId && review.AttendeeId == attendeeId, cancellationToken);
+
+    public void Add(Review review) => dbContext.Reviews.Add(review);
 }

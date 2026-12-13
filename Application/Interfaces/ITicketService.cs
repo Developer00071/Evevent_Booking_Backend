@@ -4,6 +4,6 @@ namespace Application.Interfaces;
 
 public interface ITicketService
 {
-    Task<TicketDto> GetTicket(Guid code);
-    Task CheckIn(Guid code);
+    Task<TicketDto> GetAsync(Guid code, CancellationToken cancellationToken = default);
+    Task CheckInAsync(Guid code, CancellationToken cancellationToken = default);
 }

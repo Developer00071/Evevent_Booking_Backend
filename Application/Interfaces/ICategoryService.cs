@@ -5,5 +5,5 @@ namespace Application.Interfaces;
 
 public interface ICategoryService
 {
-    Task<PagedResponse<CategoryDto>> GetCategories(PageRequest pageRequest);
+    Task<PagedResponse<CategoryDto>> GetPagedAsync(PageRequest pageRequest, CancellationToken cancellationToken = default);
 }

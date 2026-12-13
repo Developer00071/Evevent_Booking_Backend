@@ -5,9 +5,9 @@ namespace Application.Interfaces;
 
 public interface IAttendeeService
 {
-    Task<AttendeeDto> AddAttendee(AttendeeCreateDto dto);
-    Task<PagedResponse<AttendeeDto>> GetAttendees(PageRequest pageRequest);
-    Task UpdateAttendeeProfile(int id, AttendeeProfileDto dto);
-    Task<PagedResponse<OrderDto>> GetAttendeeOrders(int id, PageRequest pageRequest);
-    Task<PagedResponse<TicketDto>> GetAttendeeTickets(int id, PageRequest pageRequest);
+    Task<AttendeeDto> CreateAsync(CreateAttendeeDto dto, CancellationToken cancellationToken = default);
+    Task<PagedResponse<AttendeeDto>> GetPagedAsync(PageRequest pageRequest, CancellationToken cancellationToken = default);
+    Task UpdateProfileAsync(int id, UpdateAttendeeProfileDto dto, CancellationToken cancellationToken = default);
+    Task<PagedResponse<OrderDto>> GetOrdersAsync(int id, PageRequest pageRequest, CancellationToken cancellationToken = default);
+    Task<PagedResponse<TicketDto>> GetTicketsAsync(int id, PageRequest pageRequest, CancellationToken cancellationToken = default);
 }

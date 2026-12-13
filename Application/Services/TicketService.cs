@@ -1,54 +1,43 @@
-using System.Net;
-using Application;
+using Application.Abstractions.Persistence;
+using Application.Common;
 using Application.DTOs;
+using Application.Exceptions;
 using Application.Interfaces;
-using Domain.Entities;
 using Domain.Enums;
-using Domain.Interfaces;
-using Microsoft.EntityFrameworkCore;
 
 namespace Application.Services;
 
-public class TicketService(ITicketRepository ticketRepository) : ITicketService
+public class TicketService(ITicketRepository ticketRepository, IUnitOfWork unitOfWork, TimeProvider timeProvider) : ITicketService
 {
-    public async Task<TicketDto> GetTicket(Guid code)
-    {
-        return await ticketRepository.GetQuery().AsNoTracking()
-            .Where(ticket => ticket.Code == code)
-            .Select(ticket => new TicketDto
-            {
-                Code = ticket.Code,
-                EventTitle = ticket.TicketType.Event.Title,
-                TicketTypeName = ticket.TicketType.Name,
-                Price = ticket.Price,
-                IsCheckedIn = ticket.IsCheckedIn
-            })
-            .FirstOrDefaultAsync()
-            ?? throw new ApiException((int)HttpStatusCode.NotFound, "Ticket not found.");
-    }
+    public async Task<TicketDto> GetAsync(Guid code, CancellationToken cancellationToken = default) =>
+        await ticketRepository.GetDtoByCodeAsync(code, cancellationToken) ?? throw NotFoundException.For("Ticket");
 
-    public async Task CheckIn(Guid code)
+    public async Task CheckInAsync(Guid code, CancellationToken cancellationToken = default)
     {
-        var ticket = await ticketRepository.GetQuery()
-            .Include(item => item.Order)
-            .Include(item => item.TicketType).ThenInclude(ticketType => ticketType.Event)
-            .FirstOrDefaultAsync(item => item.Code == code)
-            ?? throw new ApiException((int)HttpStatusCode.NotFound, "Ticket not found.");
+        var ticket = await ticketRepository.GetByCodeWithDetailsAsync(code, cancellationToken)
+            ?? throw NotFoundException.For("Ticket");
+        var eventEntity = ticket.TicketType.Event;
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+
         if (ticket.Order.Status != OrderStatus.Paid)
         {
-            throw new ApiException((int)HttpStatusCode.Conflict, "Only paid tickets can be checked in.");
+            throw new ConflictException("Only paid tickets can be checked in.");
         }
         if (ticket.IsCheckedIn)
         {
-            throw new ApiException((int)HttpStatusCode.Conflict, "Ticket was already checked in.");
+            throw new ConflictException("Ticket was already checked in.");
         }
-        if (DateTime.UtcNow < ticket.TicketType.Event.StartDate.AddHours(-2))
+        if (now < eventEntity.StartDate - BookingRules.CheckInOpensBefore)
         {
-            throw new ApiException((int)HttpStatusCode.Conflict, "Check-in opens two hours before the event.");
+            throw new ConflictException("Check-in opens two hours before the event.");
+        }
+        if (now > eventEntity.EndDate)
+        {
+            throw new ConflictException("The event has already ended.");
         }
 
         ticket.IsCheckedIn = true;
-        ticket.CheckedInAt = DateTime.UtcNow;
-        await ticketRepository.SaveChangesAsync();
+        ticket.CheckedInAt = now;
+        await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 }

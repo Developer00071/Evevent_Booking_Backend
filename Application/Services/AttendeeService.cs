@@ -1,113 +1,70 @@
+using Application.Abstractions.Persistence;
 using Application.Common;
-using System.Net;
-using Application;
 using Application.DTOs;
+using Application.Exceptions;
 using Application.Interfaces;
+using Application.Mappings;
 using Domain.Entities;
-using Domain.Enums;
-using Domain.Interfaces;
-using Microsoft.EntityFrameworkCore;
 
 namespace Application.Services;
 
-public class AttendeeService(IAttendeeRepository attendeeRepository, IOrderRepository orderRepository, ITicketRepository ticketRepository) : IAttendeeService
+public class AttendeeService(
+    IAttendeeRepository attendeeRepository,
+    IOrderRepository orderRepository,
+    ITicketRepository ticketRepository,
+    IUnitOfWork unitOfWork,
+    TimeProvider timeProvider) : IAttendeeService
 {
-    public async Task<AttendeeDto> AddAttendee(AttendeeCreateDto dto)
+    public async Task<AttendeeDto> CreateAsync(CreateAttendeeDto dto, CancellationToken cancellationToken = default)
     {
-        var emailExists = await attendeeRepository.GetQuery().AnyAsync(attendee => attendee.Email == dto.Email);
-        if (emailExists)
+        var email = dto.Email.Trim().ToLowerInvariant();
+        if (await attendeeRepository.EmailExistsAsync(email, cancellationToken))
         {
-            throw new ApiException((int)HttpStatusCode.Conflict, "Email is already registered.");
+            throw new ConflictException("Email is already registered.");
         }
 
         var attendee = new Attendee
         {
-            FullName = dto.FullName,
-            Email = dto.Email,
-            RegisteredAt = DateTime.UtcNow
+            FullName = dto.FullName.Trim(),
+            Email = email,
+            RegisteredAt = timeProvider.GetUtcNow().UtcDateTime
         };
-        await attendeeRepository.AddAttendee(attendee);
-        await attendeeRepository.SaveChangesAsync();
-        return EventBookingMapper.MapAttendee(attendee);
+        attendeeRepository.Add(attendee);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return attendee.ToDto();
     }
 
-    public async Task<PagedResponse<AttendeeDto>> GetAttendees(PageRequest pageRequest)
-    {
-        return await attendeeRepository.GetQuery().AsNoTracking()
-            .OrderBy(attendee => attendee.Id)
-            .Select(attendee => new AttendeeDto
-            {
-                Id = attendee.Id,
-                FullName = attendee.FullName,
-                Email = attendee.Email,
-                RegisteredAt = attendee.RegisteredAt
-            }).ToPagedResponseAsync(pageRequest);
-    }
+    public Task<PagedResponse<AttendeeDto>> GetPagedAsync(PageRequest pageRequest, CancellationToken cancellationToken = default) =>
+        attendeeRepository.GetPagedAsync(pageRequest, cancellationToken);
 
-    public async Task UpdateAttendeeProfile(int id, AttendeeProfileDto dto)
+    public async Task UpdateProfileAsync(int id, UpdateAttendeeProfileDto dto, CancellationToken cancellationToken = default)
     {
-        var attendee = await attendeeRepository.GetQuery().Include(item => item.Profile)
-            .FirstOrDefaultAsync(item => item.Id == id)
-            ?? throw new ApiException((int)HttpStatusCode.NotFound, "Attendee not found.");
-        if (attendee.Profile is null)
-        {
-            attendee.Profile = new AttendeeProfile { AttendeeId = id };
-        }
-
+        var attendee = await attendeeRepository.GetWithProfileAsync(id, cancellationToken)
+            ?? throw NotFoundException.For("Attendee");
+        attendee.Profile ??= new AttendeeProfile { AttendeeId = id };
         attendee.Profile.DateOfBirth = dto.DateOfBirth;
-        attendee.Profile.City = dto.City;
-        attendee.Profile.Bio = dto.Bio;
-        await attendeeRepository.SaveChangesAsync();
+        attendee.Profile.City = string.IsNullOrWhiteSpace(dto.City) ? null : dto.City.Trim();
+        attendee.Profile.Bio = string.IsNullOrWhiteSpace(dto.Bio) ? null : dto.Bio.Trim();
+        await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task<PagedResponse<OrderDto>> GetAttendeeOrders(int id, PageRequest pageRequest)
+    public async Task<PagedResponse<OrderDto>> GetOrdersAsync(int id, PageRequest pageRequest, CancellationToken cancellationToken = default)
     {
-        var exists = await attendeeRepository.GetQuery().AnyAsync(attendee => attendee.Id == id);
-        if (!exists)
-        {
-            throw new ApiException((int)HttpStatusCode.NotFound, "Attendee not found.");
-        }
-
-        return await orderRepository.GetQuery().AsNoTracking().Where(order => order.AttendeeId == id)
-            .OrderByDescending(order => order.CreatedAt)
-            .ThenByDescending(order => order.Id)
-            .Select(order => new OrderDto
-            {
-                Id = order.Id,
-                Status = order.Status,
-                TotalAmount = order.TotalAmount,
-                CreatedAt = order.CreatedAt,
-                Tickets = order.Tickets.Select(ticket => new TicketDto
-                {
-                    Code = ticket.Code,
-                    EventTitle = ticket.TicketType.Event.Title,
-                    TicketTypeName = ticket.TicketType.Name,
-                    Price = ticket.Price,
-                    IsCheckedIn = ticket.IsCheckedIn
-                }).ToList()
-            }).ToPagedResponseAsync(pageRequest);
+        await EnsureExistsAsync(id, cancellationToken);
+        return await orderRepository.GetByAttendeePagedAsync(id, pageRequest, cancellationToken);
     }
 
-    public async Task<PagedResponse<TicketDto>> GetAttendeeTickets(int id, PageRequest pageRequest)
+    public async Task<PagedResponse<TicketDto>> GetTicketsAsync(int id, PageRequest pageRequest, CancellationToken cancellationToken = default)
     {
-        var exists = await attendeeRepository.GetQuery().AnyAsync(attendee => attendee.Id == id);
-        if (!exists)
-        {
-            throw new ApiException((int)HttpStatusCode.NotFound, "Attendee not found.");
-        }
+        await EnsureExistsAsync(id, cancellationToken);
+        return await ticketRepository.GetByAttendeePagedAsync(id, pageRequest, cancellationToken);
+    }
 
-        return await ticketRepository.GetQuery().AsNoTracking()
-            .Where(ticket => ticket.AttendeeId == id)
-            .OrderByDescending(ticket => ticket.PurchasedAt)
-            .ThenByDescending(ticket => ticket.Id)
-            .Select(ticket => new TicketDto
-            {
-                Code = ticket.Code,
-                EventTitle = ticket.TicketType.Event.Title,
-                TicketTypeName = ticket.TicketType.Name,
-                Price = ticket.Price,
-                IsCheckedIn = ticket.IsCheckedIn
-            })
-            .ToPagedResponseAsync(pageRequest);
+    private async Task EnsureExistsAsync(int id, CancellationToken cancellationToken)
+    {
+        if (!await attendeeRepository.ExistsAsync(id, cancellationToken))
+        {
+            throw NotFoundException.For("Attendee");
+        }
     }
 }

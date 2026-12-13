@@ -5,26 +5,40 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace WebApi.Controllers;
 
+/// <summary>Companies that organize events.</summary>
 [ApiController]
-[Route("organizers")]
+[Route("api/organizers")]
+[Produces("application/json")]
 public class OrganizersController(IOrganizerService organizerService) : ControllerBase
 {
-    [HttpPost]
-    public async Task<IResult> AddOrganizer(OrganizerCreateDto dto)
-    {
-        var organizer = await organizerService.AddOrganizer(dto);
-        return Results.Created("/organizers", organizer);
-    }
-
+    /// <summary>Returns organizers ordered by company name.</summary>
     [HttpGet]
-    public async Task<IResult> GetOrganizers([FromQuery] PageRequest pageRequest)
+    [ProducesResponseType<Response<PagedResponse<OrganizerDto>>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<Response<PagedResponse<OrganizerDto>>>> GetOrganizers(
+        [FromQuery] PageRequest pageRequest, CancellationToken cancellationToken)
     {
-        return Results.Ok(await organizerService.GetOrganizers(pageRequest));
+        return Ok(Response<PagedResponse<OrganizerDto>>.Ok(await organizerService.GetPagedAsync(pageRequest, cancellationToken)));
     }
 
-    [HttpGet("{id:int}/events")]
-    public async Task<IResult> GetOrganizerEvents(int id, [FromQuery] PageRequest pageRequest)
+    /// <summary>Registers an organizer. The contact email must be unique.</summary>
+    [HttpPost]
+    [ProducesResponseType<Response<OrganizerDto>>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<Response<OrganizerDto>>> CreateOrganizer(CreateOrganizerDto dto, CancellationToken cancellationToken)
     {
-        return Results.Ok(await organizerService.GetOrganizerEvents(id, pageRequest));
+        var organizer = await organizerService.CreateAsync(dto, cancellationToken);
+        return Created($"/api/organizers/{organizer.Id}", Response<OrganizerDto>.Ok(organizer, "Organizer created."));
+    }
+
+    /// <summary>Returns all events of the organizer (any status).</summary>
+    [HttpGet("{id:int}/events")]
+    [ProducesResponseType<Response<PagedResponse<EventDto>>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<Response<PagedResponse<EventDto>>>> GetOrganizerEvents(
+        int id, [FromQuery] PageRequest pageRequest, CancellationToken cancellationToken)
+    {
+        return Ok(Response<PagedResponse<EventDto>>.Ok(await organizerService.GetEventsAsync(id, pageRequest, cancellationToken)));
     }
 }

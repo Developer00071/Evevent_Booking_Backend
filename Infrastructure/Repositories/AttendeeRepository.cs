@@ -1,17 +1,34 @@
+using Application.Abstractions.Persistence;
+using Application.Common;
+using Application.DTOs;
 using Domain.Entities;
-using Domain.Interfaces;
+using Domain.Enums;
 using Infrastructure.Data;
+using Infrastructure.Queries;
 using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure.Repositories;
 
-public class AttendeeRepository(AppDbContext appDbContext) : IAttendeeRepository
+public class AttendeeRepository(AppDbContext dbContext) : IAttendeeRepository
 {
-    public IQueryable<Attendee> GetQuery() => appDbContext.Attendees;
-    public Task<List<Attendee>> GetAttendees() => appDbContext.Attendees.ToListAsync();
-    public async Task<Attendee?> GetAttendee(int id) => await appDbContext.Attendees.FindAsync(id);
-    public Task AddAttendee(Attendee attendee) => appDbContext.Attendees.AddAsync(attendee).AsTask();
-    public void UpdateAttendee(Attendee attendee) => appDbContext.Attendees.Update(attendee);
-    public void DeleteAttendee(Attendee attendee) => appDbContext.Attendees.Remove(attendee);
-    public Task<int> SaveChangesAsync() => appDbContext.SaveChangesAsync();
+    public Task<PagedResponse<AttendeeDto>> GetPagedAsync(PageRequest pageRequest, CancellationToken cancellationToken) =>
+        dbContext.Attendees.AsNoTracking()
+            .OrderBy(attendee => attendee.Id)
+            .Select(Projections.Attendee)
+            .ToPagedResponseAsync(pageRequest, cancellationToken);
+
+    public Task<Attendee?> GetByIdAsync(int id, CancellationToken cancellationToken) =>
+        dbContext.Attendees.FirstOrDefaultAsync(attendee => attendee.Id == id, cancellationToken);
+
+    public Task<Attendee?> GetWithProfileAsync(int id, CancellationToken cancellationToken) =>
+        dbContext.Attendees.Include(attendee => attendee.Profile)
+            .FirstOrDefaultAsync(attendee => attendee.Id == id, cancellationToken);
+
+    public Task<bool> ExistsAsync(int id, CancellationToken cancellationToken) =>
+        dbContext.Attendees.AnyAsync(attendee => attendee.Id == id, cancellationToken);
+
+    public Task<bool> EmailExistsAsync(string email, CancellationToken cancellationToken) =>
+        dbContext.Attendees.AnyAsync(attendee => attendee.Email == email, cancellationToken);
+
+    public void Add(Attendee attendee) => dbContext.Attendees.Add(attendee);
 }

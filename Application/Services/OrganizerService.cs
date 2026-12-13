@@ -1,63 +1,47 @@
+using Application.Abstractions.Persistence;
 using Application.Common;
-using System.Net;
-using Application;
 using Application.DTOs;
+using Application.Exceptions;
 using Application.Interfaces;
+using Application.Mappings;
 using Domain.Entities;
-using Domain.Enums;
-using Domain.Interfaces;
-using Microsoft.EntityFrameworkCore;
 
 namespace Application.Services;
 
-public class OrganizerService(IOrganizerRepository organizerRepository, IEventRepository eventRepository) : IOrganizerService
+public class OrganizerService(
+    IOrganizerRepository organizerRepository,
+    IEventRepository eventRepository,
+    IUnitOfWork unitOfWork) : IOrganizerService
 {
-    public async Task<OrganizerDto> AddOrganizer(OrganizerCreateDto dto)
+    public async Task<OrganizerDto> CreateAsync(CreateOrganizerDto dto, CancellationToken cancellationToken = default)
     {
-        var organizer = new Organizer
+        var email = dto.ContactEmail.Trim().ToLowerInvariant();
+        if (await organizerRepository.EmailExistsAsync(email, cancellationToken))
         {
-            CompanyName = dto.CompanyName,
-            ContactEmail = dto.ContactEmail,
-            Phone = dto.Phone
-        };
-        await organizerRepository.AddOrganizer(organizer);
-        await organizerRepository.SaveChangesAsync();
-        return EventBookingMapper.MapOrganizer(organizer);
-    }
-
-    public async Task<PagedResponse<OrganizerDto>> GetOrganizers(PageRequest pageRequest)
-    {
-        return await organizerRepository.GetQuery().AsNoTracking()
-            .OrderBy(organizer => organizer.Id)
-            .Select(organizer => new OrganizerDto
-            {
-                Id = organizer.Id,
-                CompanyName = organizer.CompanyName,
-                ContactEmail = organizer.ContactEmail,
-                Phone = organizer.Phone
-            }).ToPagedResponseAsync(pageRequest);
-    }
-
-    public async Task<PagedResponse<EventDto>> GetOrganizerEvents(int id, PageRequest pageRequest)
-    {
-        var exists = await organizerRepository.GetQuery().AnyAsync(organizer => organizer.Id == id);
-        if (!exists)
-        {
-            throw new ApiException((int)HttpStatusCode.NotFound, "Organizer not found.");
+            throw new ConflictException("An organizer with this contact email already exists.");
         }
 
-        return await eventRepository.GetQuery().AsNoTracking()
-            .Where(eventEntity => eventEntity.OrganizerId == id)
-            .OrderBy(eventEntity => eventEntity.StartDate)
-            .ThenBy(eventEntity => eventEntity.Id)
-            .Select(eventEntity => new EventDto
-            {
-                Id = eventEntity.Id,
-                Title = eventEntity.Title,
-                StartDate = eventEntity.StartDate,
-                City = eventEntity.Venue.City,
-                Status = eventEntity.Status,
-                MinPrice = eventEntity.TicketTypes.Min(ticketType => (decimal?)ticketType.Price)
-            }).ToPagedResponseAsync(pageRequest);
+        var organizer = new Organizer
+        {
+            CompanyName = dto.CompanyName.Trim(),
+            ContactEmail = email,
+            Phone = string.IsNullOrWhiteSpace(dto.Phone) ? null : dto.Phone.Trim()
+        };
+        organizerRepository.Add(organizer);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return organizer.ToDto();
+    }
+
+    public Task<PagedResponse<OrganizerDto>> GetPagedAsync(PageRequest pageRequest, CancellationToken cancellationToken = default) =>
+        organizerRepository.GetPagedAsync(pageRequest, cancellationToken);
+
+    public async Task<PagedResponse<EventDto>> GetEventsAsync(int organizerId, PageRequest pageRequest, CancellationToken cancellationToken = default)
+    {
+        if (!await organizerRepository.ExistsAsync(organizerId, cancellationToken))
+        {
+            throw NotFoundException.For("Organizer");
+        }
+
+        return await eventRepository.GetByOrganizerPagedAsync(organizerId, pageRequest, cancellationToken);
     }
 }

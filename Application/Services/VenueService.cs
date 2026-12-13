@@ -1,63 +1,42 @@
+using Application.Abstractions.Persistence;
 using Application.Common;
-using System.Net;
-using Application;
 using Application.DTOs;
+using Application.Exceptions;
 using Application.Interfaces;
+using Application.Mappings;
 using Domain.Entities;
-using Domain.Enums;
-using Domain.Interfaces;
-using Microsoft.EntityFrameworkCore;
 
 namespace Application.Services;
 
-public class VenueService(IVenueRepository venueRepository, IEventRepository eventRepository) : IVenueService
+public class VenueService(IVenueRepository venueRepository, IUnitOfWork unitOfWork) : IVenueService
 {
-    public async Task<VenueDto> AddVenue(VenueCreateDto dto)
+    public async Task<VenueDto> CreateAsync(CreateVenueDto dto, CancellationToken cancellationToken = default)
     {
         var venue = new Venue
         {
-            Name = dto.Name,
-            Address = dto.Address,
-            City = dto.City,
+            Name = dto.Name.Trim(),
+            Address = dto.Address.Trim(),
+            City = dto.City.Trim(),
             Capacity = dto.Capacity
         };
-        await venueRepository.AddVenue(venue);
-        await venueRepository.SaveChangesAsync();
-        return new VenueDto
-        {
-            Id = venue.Id,
-            Name = venue.Name,
-            Address = venue.Address,
-            City = venue.City,
-            Capacity = venue.Capacity
-        };
+        venueRepository.Add(venue);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return venue.ToDto();
     }
 
-    public async Task<PagedResponse<VenueDto>> GetVenues(PageRequest pageRequest)
-    {
-        return await venueRepository.GetQuery().AsNoTracking()
-            .OrderBy(venue => venue.Id)
-            .Select(venue => new VenueDto
-            {
-                Id = venue.Id,
-                Name = venue.Name,
-                Address = venue.Address,
-                City = venue.City,
-                Capacity = venue.Capacity
-            }).ToPagedResponseAsync(pageRequest);
-    }
+    public Task<PagedResponse<VenueDto>> GetPagedAsync(PageRequest pageRequest, CancellationToken cancellationToken = default) =>
+        venueRepository.GetPagedAsync(pageRequest, cancellationToken);
 
-    public async Task DeleteVenue(int id)
+    public async Task DeleteAsync(int id, CancellationToken cancellationToken = default)
     {
-        var venue = await venueRepository.GetVenue(id)
-            ?? throw new ApiException((int)HttpStatusCode.NotFound, "Venue not found.");
-        var hasEvents = await eventRepository.GetQuery().IgnoreQueryFilters().AnyAsync(eventEntity => eventEntity.VenueId == id);
-        if (hasEvents)
+        var venue = await venueRepository.GetByIdAsync(id, cancellationToken)
+            ?? throw NotFoundException.For("Venue");
+        if (await venueRepository.HasEventsAsync(id, cancellationToken))
         {
-            throw new ApiException((int)HttpStatusCode.Conflict, "Venue has events and cannot be deleted.");
+            throw new ConflictException("Venue has events and cannot be deleted.");
         }
 
-        venueRepository.DeleteVenue(venue);
-        await venueRepository.SaveChangesAsync();
+        venueRepository.Remove(venue);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 }

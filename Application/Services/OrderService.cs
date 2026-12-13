@@ -1,185 +1,173 @@
-using System.Net;
-using Application;
+using Application.Abstractions.Caching;
+using Application.Abstractions.Persistence;
+using Application.Common;
 using Application.DTOs;
+using Application.Exceptions;
 using Application.Interfaces;
 using Domain.Entities;
 using Domain.Enums;
-using Domain.Interfaces;
-using Microsoft.EntityFrameworkCore;
 
 namespace Application.Services;
 
-public class OrderService(IOrderRepository orderRepository, IAttendeeRepository attendeeRepository, ITicketTypeRepository ticketTypeRepository, ITicketRepository ticketRepository) : IOrderService
+public class OrderService(
+    IOrderRepository orderRepository,
+    IAttendeeRepository attendeeRepository,
+    ITicketTypeRepository ticketTypeRepository,
+    ITicketRepository ticketRepository,
+    IUnitOfWork unitOfWork,
+    ICacheService cache,
+    TimeProvider timeProvider) : IOrderService
 {
-    public async Task<OrderDto> AddOrder(CreateOrderDto dto)
-    {
-        if (dto.Items.Count == 0 || dto.Items.Any(item => item.Quantity < 1))
-        {
-            throw new ApiException((int)HttpStatusCode.BadRequest, "At least one valid order item is required.");
-        }
+    private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
 
-        OrderDto? orderDto = null;
-        await orderRepository.InTransactionAsync(async () =>
+    public async Task<OrderDto> CreateAsync(CreateOrderDto dto, CancellationToken cancellationToken = default)
+    {
+        var requested = dto.Items
+            .GroupBy(item => item.TicketTypeId)
+            .Select(group => new { TicketTypeId = group.Key, Quantity = group.Sum(item => item.Quantity) })
+            .ToList();
+        var orderId = 0;
+        var eventId = 0;
+
+        // SERIALIZABLE + retry: two buyers can never take the same last tickets.
+        await unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            var attendeeExists = await attendeeRepository.GetQuery().AnyAsync(attendee => attendee.Id == dto.AttendeeId);
-            if (!attendeeExists)
+            if (!await attendeeRepository.ExistsAsync(dto.AttendeeId, ct))
             {
-                throw new ApiException((int)HttpStatusCode.NotFound, "Attendee not found.");
+                throw NotFoundException.For("Attendee");
             }
 
-            var requested = dto.Items.GroupBy(item => item.TicketTypeId)
-                .Select(group => new { TicketTypeId = group.Key, Quantity = group.Sum(item => item.Quantity) })
-                .ToList();
-            var ticketTypes = await ticketTypeRepository.GetQuery()
-                .Where(ticketType => requested.Select(item => item.TicketTypeId).Contains(ticketType.Id))
-                .Include(ticketType => ticketType.Event)
-                .ToListAsync();
+            var ticketTypes = await ticketTypeRepository.GetByIdsWithEventAsync(
+                requested.Select(item => item.TicketTypeId).ToList(), ct);
             if (ticketTypes.Count != requested.Count)
             {
-                throw new ApiException((int)HttpStatusCode.BadRequest, "Ticket type does not exist.");
+                throw new BadRequestException("One or more ticket types do not exist.");
             }
             if (ticketTypes.Select(ticketType => ticketType.EventId).Distinct().Count() > 1)
             {
-                throw new ApiException((int)HttpStatusCode.Conflict, "An order can contain tickets for only one event.");
+                throw new ConflictException("An order can contain tickets for only one event.");
             }
 
-            foreach (var requestedItem in requested)
+            var eventEntity = ticketTypes[0].Event;
+            if (eventEntity.Status != EventStatus.Published || eventEntity.StartDate <= UtcNow)
             {
-                var ticketType = ticketTypes.Single(item => item.Id == requestedItem.TicketTypeId);
-                if (ticketType.Event.Status != EventStatus.Published || ticketType.Event.StartDate <= DateTime.UtcNow)
-                {
-                    throw new ApiException((int)HttpStatusCode.Conflict, "Tickets can only be purchased for future published events.");
-                }
-                if (ticketType.Quantity - ticketType.SoldCount < requestedItem.Quantity)
-                {
-                    throw new ApiException((int)HttpStatusCode.Conflict, "Not enough tickets are available.");
-                }
+                throw new ConflictException("Tickets can only be purchased for future published events.");
             }
 
-            foreach (var eventGroup in requested.GroupBy(item => ticketTypes.Single(type => type.Id == item.TicketTypeId).EventId))
+            var alreadyOwned = await ticketRepository.CountActiveAsync(dto.AttendeeId, eventEntity.Id, ct);
+            if (alreadyOwned + requested.Sum(item => item.Quantity) > BookingRules.MaxTicketsPerAttendeePerEvent)
             {
-                var eventId = eventGroup.Key;
-                var existing = await ticketRepository.GetQuery()
-                    .Where(ticket => ticket.AttendeeId == dto.AttendeeId &&
-                        ticket.TicketType.EventId == eventId &&
-                        ticket.Order.Status != OrderStatus.Cancelled &&
-                        ticket.Order.Status != OrderStatus.Expired)
-                    .CountAsync();
-                if (existing + eventGroup.Sum(item => item.Quantity) > 5)
-                {
-                    throw new ApiException((int)HttpStatusCode.Conflict, "An attendee can purchase at most five tickets per event.");
-                }
+                throw new ConflictException(
+                    $"An attendee can hold at most {BookingRules.MaxTicketsPerAttendeePerEvent} tickets per event.");
             }
 
-            var order = new Order
+            var now = UtcNow;
+            var order = new Order { AttendeeId = dto.AttendeeId, CreatedAt = now, Status = OrderStatus.Pending };
+            foreach (var item in requested)
             {
-                AttendeeId = dto.AttendeeId,
-                CreatedAt = DateTime.UtcNow,
-                Status = OrderStatus.Pending
-            };
-            await orderRepository.AddOrder(order);
-            await orderRepository.SaveChangesAsync();
-
-            var tickets = new List<Ticket>();
-            foreach (var requestedItem in requested)
-            {
-                var ticketType = ticketTypes.Single(item => item.Id == requestedItem.TicketTypeId);
-                ticketType.SoldCount += requestedItem.Quantity;
-                order.TotalAmount += ticketType.Price * requestedItem.Quantity;
-                for (var index = 0; index < requestedItem.Quantity; index++)
+                var ticketType = ticketTypes.Single(type => type.Id == item.TicketTypeId);
+                if (ticketType.Quantity - ticketType.SoldCount < item.Quantity)
                 {
-                    tickets.Add(new Ticket
+                    throw new ConflictException($"Not enough '{ticketType.Name}' tickets are available.");
+                }
+
+                ticketType.SoldCount += item.Quantity;
+                order.TotalAmount += ticketType.Price * item.Quantity;
+                for (var index = 0; index < item.Quantity; index++)
+                {
+                    order.Tickets.Add(new Ticket
                     {
-                        OrderId = order.Id,
                         TicketTypeId = ticketType.Id,
                         AttendeeId = dto.AttendeeId,
                         Code = Guid.NewGuid(),
                         Price = ticketType.Price,
-                        PurchasedAt = DateTime.UtcNow
+                        PurchasedAt = now
                     });
                 }
             }
-            await ticketRepository.AddTickets(tickets);
-            await orderRepository.SaveChangesAsync();
-            orderDto = await GetOrder(order.Id);
-        });
-        return orderDto ?? throw new InvalidOperationException("Order was not created.");
+
+            orderRepository.Add(order);
+            await unitOfWork.SaveChangesAsync(ct);
+            orderId = order.Id;
+            eventId = eventEntity.Id;
+        }, cancellationToken);
+
+        await cache.RemoveByTagAsync(CacheKeys.EventTag(eventId), cancellationToken);
+        return await GetAsync(orderId, cancellationToken);
     }
 
-    public async Task<OrderDto> GetOrder(int id)
-    {
-        return await orderRepository.GetQuery().AsNoTracking()
-            .Where(order => order.Id == id)
-            .Select(order => new OrderDto
-            {
-                Id = order.Id,
-                Status = order.Status,
-                TotalAmount = order.TotalAmount,
-                CreatedAt = order.CreatedAt,
-                Tickets = order.Tickets.Select(ticket => new TicketDto
-                {
-                    Code = ticket.Code,
-                    EventTitle = ticket.TicketType.Event.Title,
-                    TicketTypeName = ticket.TicketType.Name,
-                    Price = ticket.Price,
-                    IsCheckedIn = ticket.IsCheckedIn
-                }).ToList()
-            }).FirstOrDefaultAsync()
-            ?? throw new ApiException((int)HttpStatusCode.NotFound, "Order not found.");
-    }
+    public async Task<OrderDto> GetAsync(int id, CancellationToken cancellationToken = default) =>
+        await orderRepository.GetDtoAsync(id, cancellationToken) ?? throw NotFoundException.For("Order");
 
-    public async Task PayOrder(int id)
+    public async Task PayAsync(int id, CancellationToken cancellationToken = default)
     {
-        var order = await orderRepository.GetQuery().FirstOrDefaultAsync(item => item.Id == id)
-            ?? throw new ApiException((int)HttpStatusCode.NotFound, "Order not found.");
-        if (order.Status != OrderStatus.Pending || order.CreatedAt <= DateTime.UtcNow.AddMinutes(-15))
+        var order = await orderRepository.GetByIdAsync(id, cancellationToken)
+            ?? throw NotFoundException.For("Order");
+        if (order.Status != OrderStatus.Pending || order.CreatedAt <= UtcNow - BookingRules.ReservationTime)
         {
-            throw new ApiException((int)HttpStatusCode.Conflict, "Only unexpired pending orders can be paid.");
+            throw new ConflictException("Only unexpired pending orders can be paid.");
         }
 
+        // The xmin concurrency token makes this fail with 409 if the expiration job changed the order meanwhile.
         order.Status = OrderStatus.Paid;
-        order.PaidAt = DateTime.UtcNow;
-        await orderRepository.SaveChangesAsync();
+        order.PaidAt = UtcNow;
+        await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task CancelOrder(int id)
+    public async Task CancelAsync(int id, CancellationToken cancellationToken = default)
     {
-        await orderRepository.InTransactionAsync(async () =>
+        var eventIds = new List<int>();
+        await unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            var order = await orderRepository.GetQuery().Include(item => item.Tickets).ThenInclude(ticket => ticket.TicketType)
-                .FirstOrDefaultAsync(item => item.Id == id)
-                ?? throw new ApiException((int)HttpStatusCode.NotFound, "Order not found.");
+            var order = await orderRepository.GetWithTicketsAsync(id, ct)
+                ?? throw NotFoundException.For("Order");
             if (order.Status != OrderStatus.Pending)
             {
-                throw new ApiException((int)HttpStatusCode.Conflict, "Only pending orders can be cancelled.");
+                throw new ConflictException("Only pending orders can be cancelled.");
             }
 
             order.Status = OrderStatus.Cancelled;
-            foreach (var ticket in order.Tickets)
-            {
-                ticket.TicketType.SoldCount--;
-            }
-            await orderRepository.SaveChangesAsync();
-        });
+            ReleaseTickets(order);
+            await unitOfWork.SaveChangesAsync(ct);
+            eventIds = order.Tickets.Select(ticket => ticket.TicketType.EventId).Distinct().ToList();
+        }, cancellationToken);
+        await InvalidateEventsAsync(eventIds, cancellationToken);
     }
 
-    public async Task ExpireOrders()
+    public async Task<int> ExpireOverdueAsync(CancellationToken cancellationToken = default)
     {
-        await orderRepository.InTransactionAsync(async () =>
+        var expiredCount = 0;
+        var eventIds = new List<int>();
+        await unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            var expiredOrders = await orderRepository.GetQuery()
-                .Where(order => order.Status == OrderStatus.Pending && order.CreatedAt <= DateTime.UtcNow.AddMinutes(-15))
-                .Include(order => order.Tickets).ThenInclude(ticket => ticket.TicketType)
-                .ToListAsync();
-            foreach (var order in expiredOrders)
+            var orders = await orderRepository.GetPendingCreatedBeforeAsync(UtcNow - BookingRules.ReservationTime, ct);
+            foreach (var order in orders)
             {
                 order.Status = OrderStatus.Expired;
-                foreach (var ticket in order.Tickets)
-                {
-                    ticket.TicketType.SoldCount--;
-                }
+                ReleaseTickets(order);
             }
-            await orderRepository.SaveChangesAsync();
-        });
+
+            await unitOfWork.SaveChangesAsync(ct);
+            expiredCount = orders.Count;
+            eventIds = orders.SelectMany(order => order.Tickets).Select(ticket => ticket.TicketType.EventId).Distinct().ToList();
+        }, cancellationToken);
+        await InvalidateEventsAsync(eventIds, cancellationToken);
+        return expiredCount;
+    }
+
+    private static void ReleaseTickets(Order order)
+    {
+        foreach (var ticket in order.Tickets)
+        {
+            ticket.TicketType.SoldCount--;
+        }
+    }
+
+    private async Task InvalidateEventsAsync(IEnumerable<int> eventIds, CancellationToken cancellationToken)
+    {
+        foreach (var eventId in eventIds)
+        {
+            await cache.RemoveByTagAsync(CacheKeys.EventTag(eventId), cancellationToken);
+        }
     }
 }

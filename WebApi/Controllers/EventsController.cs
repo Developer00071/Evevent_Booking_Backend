@@ -5,83 +5,117 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace WebApi.Controllers;
 
+/// <summary>Events: public catalog, lifecycle (draft → published → cancelled), ticket types and reviews.</summary>
 [ApiController]
-[Route("events")]
+[Route("api/events")]
+[Produces("application/json")]
 public class EventsController(IEventService eventService) : ControllerBase
 {
+    /// <summary>Public catalog of published events with filters, sorting and paging (cached).</summary>
     [HttpGet]
-    public async Task<IResult> GetEvents(
-        [FromQuery] PageRequest pageRequest,
-        [FromQuery] string? city,
-        [FromQuery] int? categoryId,
-        [FromQuery] DateTime? dateFrom,
-        [FromQuery] DateTime? dateTo,
-        [FromQuery] decimal? maxPrice,
-        [FromQuery] string? search,
-        [FromQuery] string sortBy = "date",
-        [FromQuery] string sortDir = "asc")
+    [ProducesResponseType<Response<PagedResponse<EventDto>>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<Response<PagedResponse<EventDto>>>> GetEvents(
+        [FromQuery] EventQueryParameters parameters, CancellationToken cancellationToken)
     {
-        return Results.Ok(await eventService.GetEvents(city, categoryId, dateFrom, dateTo, maxPrice, search, sortBy, sortDir, pageRequest));
+        return Ok(Response<PagedResponse<EventDto>>.Ok(await eventService.GetCatalogAsync(parameters, cancellationToken)));
     }
 
+    /// <summary>Event details with venue, categories, ticket availability and rating (cached).</summary>
     [HttpGet("{id:int}")]
-    public async Task<IResult> GetEvent(int id)
+    [ProducesResponseType<Response<EventDetailsDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<Response<EventDetailsDto>>> GetEvent(int id, CancellationToken cancellationToken)
     {
-        return Results.Ok(await eventService.GetEvent(id));
+        return Ok(Response<EventDetailsDto>.Ok(await eventService.GetDetailsAsync(id, cancellationToken)));
     }
 
+    /// <summary>Creates a draft event.</summary>
     [HttpPost]
-    public async Task<IResult> AddEvent(EventCreateDto dto)
+    [ProducesResponseType<Response<EventDto>>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<Response<EventDto>>> CreateEvent(CreateEventDto dto, CancellationToken cancellationToken)
     {
-        var eventDto = await eventService.AddEvent(dto);
-        return Results.Created($"/events/{eventDto.Id}", eventDto);
+        var eventDto = await eventService.CreateAsync(dto, cancellationToken);
+        return CreatedAtAction(nameof(GetEvent), new { id = eventDto.Id }, Response<EventDto>.Ok(eventDto, "Event created as draft."));
     }
 
+    /// <summary>Edits a draft event.</summary>
     [HttpPut("{id:int}")]
-    public async Task<IResult> UpdateEvent(int id, EventUpdateDto dto)
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> UpdateEvent(int id, UpdateEventDto dto, CancellationToken cancellationToken)
     {
-        await eventService.UpdateEvent(id, dto);
-        return Results.NoContent();
+        await eventService.UpdateAsync(id, dto, cancellationToken);
+        return NoContent();
     }
 
+    /// <summary>Publishes a draft event that has at least one ticket type.</summary>
     [HttpPost("{id:int}/publish")]
-    public async Task<IResult> PublishEvent(int id)
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> PublishEvent(int id, CancellationToken cancellationToken)
     {
-        await eventService.PublishEvent(id);
-        return Results.NoContent();
+        await eventService.PublishAsync(id, cancellationToken);
+        return NoContent();
     }
 
+    /// <summary>Cancels the event and all its pending and paid orders.</summary>
     [HttpPost("{id:int}/cancel")]
-    public async Task<IResult> CancelEvent(int id)
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CancelEvent(int id, CancellationToken cancellationToken)
     {
-        await eventService.CancelEvent(id);
-        return Results.NoContent();
+        await eventService.CancelAsync(id, cancellationToken);
+        return NoContent();
     }
 
+    /// <summary>Soft-deletes an event without active orders.</summary>
     [HttpDelete("{id:int}")]
-    public async Task<IResult> DeleteEvent(int id)
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeleteEvent(int id, CancellationToken cancellationToken)
     {
-        await eventService.DeleteEvent(id);
-        return Results.NoContent();
+        await eventService.DeleteAsync(id, cancellationToken);
+        return NoContent();
     }
 
+    /// <summary>Adds a ticket type to the event.</summary>
     [HttpPost("{id:int}/ticket-types")]
-    public async Task<IResult> AddTicketType(int id, TicketTypeCreateDto dto)
+    [ProducesResponseType<Response<TicketTypeDto>>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<Response<TicketTypeDto>>> AddTicketType(int id, CreateTicketTypeDto dto, CancellationToken cancellationToken)
     {
-        var ticketType = await eventService.AddTicketType(id, dto);
-        return Results.Json(ticketType, statusCode: StatusCodes.Status201Created);
+        var ticketType = await eventService.AddTicketTypeAsync(id, dto, cancellationToken);
+        return CreatedAtAction(nameof(GetEvent), new { id }, Response<TicketTypeDto>.Ok(ticketType, "Ticket type added."));
     }
 
+    /// <summary>Returns reviews of the event, newest first.</summary>
     [HttpGet("{id:int}/reviews")]
-    public async Task<IResult> GetReviews(int id, [FromQuery] PageRequest pageRequest)
+    [ProducesResponseType<Response<PagedResponse<ReviewDto>>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<Response<PagedResponse<ReviewDto>>>> GetReviews(
+        int id, [FromQuery] PageRequest pageRequest, CancellationToken cancellationToken)
     {
-        return Results.Ok(await eventService.GetReviews(id, pageRequest));
+        return Ok(Response<PagedResponse<ReviewDto>>.Ok(await eventService.GetReviewsAsync(id, pageRequest, cancellationToken)));
     }
 
+    /// <summary>Adds a review. Allowed after the event ended, for attendees with a checked-in ticket.</summary>
     [HttpPost("{id:int}/reviews")]
-    public async Task<IResult> AddReview(int id, ReviewCreateDto dto)
+    [ProducesResponseType<Response<ReviewDto>>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<Response<ReviewDto>>> AddReview(int id, CreateReviewDto dto, CancellationToken cancellationToken)
     {
-        var review = await eventService.AddReview(id, dto);
-        return Results.Json(review, statusCode: StatusCodes.Status201Created);
+        var review = await eventService.AddReviewAsync(id, dto, cancellationToken);
+        return Created($"/api/events/{id}/reviews", Response<ReviewDto>.Ok(review, "Review added."));
     }
 }

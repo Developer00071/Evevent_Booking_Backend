@@ -1,23 +1,33 @@
+using Application.Common;
 using Application.DTOs;
 using Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
 namespace WebApi.Controllers;
 
+/// <summary>Tickets and check-in at the entrance.</summary>
 [ApiController]
-[Route("tickets")]
+[Route("api/tickets")]
+[Produces("application/json")]
 public class TicketsController(ITicketService ticketService) : ControllerBase
 {
+    /// <summary>Returns a ticket by its unique code (the value encoded in the QR code).</summary>
     [HttpGet("{code:guid}")]
-    public async Task<IResult> GetTicket(Guid code)
+    [ProducesResponseType<Response<TicketDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<Response<TicketDto>>> GetTicket(Guid code, CancellationToken cancellationToken)
     {
-        return Results.Ok(await ticketService.GetTicket(code));
+        return Ok(Response<TicketDto>.Ok(await ticketService.GetAsync(code, cancellationToken)));
     }
 
+    /// <summary>Checks in a paid ticket. Opens two hours before the event starts.</summary>
     [HttpPost("{code:guid}/check-in")]
-    public async Task<IResult> CheckIn(Guid code)
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CheckIn(Guid code, CancellationToken cancellationToken)
     {
-        await ticketService.CheckIn(code);
-        return Results.NoContent();
+        await ticketService.CheckInAsync(code, cancellationToken);
+        return NoContent();
     }
 }

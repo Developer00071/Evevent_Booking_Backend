@@ -1,23 +1,18 @@
+using Application.Abstractions.Caching;
+using Application.Abstractions.Persistence;
 using Application.Common;
-using System.Net;
-using Application;
 using Application.DTOs;
 using Application.Interfaces;
-using Domain.Entities;
-using Domain.Enums;
-using Domain.Interfaces;
-using Microsoft.EntityFrameworkCore;
 
 namespace Application.Services;
 
-public class CategoryService(ICategoryRepository categoryRepository) : ICategoryService
+public class CategoryService(ICategoryRepository categoryRepository, ICacheService cache) : ICategoryService
 {
-    public async Task<PagedResponse<CategoryDto>> GetCategories(PageRequest pageRequest)
-    {
-        return await categoryRepository.GetQuery().AsNoTracking()
-            .OrderBy(category => category.Name)
-            .ThenBy(category => category.Id)
-            .Select(category => new CategoryDto { Id = category.Id, Name = category.Name })
-            .ToPagedResponseAsync(pageRequest);
-    }
+    public Task<PagedResponse<CategoryDto>> GetPagedAsync(PageRequest pageRequest, CancellationToken cancellationToken = default) =>
+        cache.GetOrCreateAsync(
+            CacheKeys.Categories(pageRequest.Page, pageRequest.PageSize),
+            ct => categoryRepository.GetPagedAsync(pageRequest, ct),
+            CacheKeys.CategoriesExpiration,
+            [CacheKeys.CategoriesTag],
+            cancellationToken);
 }

@@ -5,7 +5,7 @@ namespace Application.Interfaces;
 
 public interface IVenueService
 {
-    Task<VenueDto> AddVenue(VenueCreateDto dto);
-    Task<PagedResponse<VenueDto>> GetVenues(PageRequest pageRequest);
-    Task DeleteVenue(int id);
+    Task<VenueDto> CreateAsync(CreateVenueDto dto, CancellationToken cancellationToken = default);
+    Task<PagedResponse<VenueDto>> GetPagedAsync(PageRequest pageRequest, CancellationToken cancellationToken = default);
+    Task DeleteAsync(int id, CancellationToken cancellationToken = default);
 }

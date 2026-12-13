@@ -1,17 +1,27 @@
+using Application.Abstractions.Persistence;
+using Application.Common;
+using Application.DTOs;
 using Domain.Entities;
-using Domain.Interfaces;
+using Domain.Enums;
 using Infrastructure.Data;
+using Infrastructure.Queries;
 using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure.Repositories;
 
-public class OrganizerRepository(AppDbContext appDbContext) : IOrganizerRepository
+public class OrganizerRepository(AppDbContext dbContext) : IOrganizerRepository
 {
-    public IQueryable<Organizer> GetQuery() => appDbContext.Organizers;
-    public Task<List<Organizer>> GetOrganizers() => appDbContext.Organizers.ToListAsync();
-    public async Task<Organizer?> GetOrganizer(int id) => await appDbContext.Organizers.FindAsync(id);
-    public Task AddOrganizer(Organizer organizer) => appDbContext.Organizers.AddAsync(organizer).AsTask();
-    public void UpdateOrganizer(Organizer organizer) => appDbContext.Organizers.Update(organizer);
-    public void DeleteOrganizer(Organizer organizer) => appDbContext.Organizers.Remove(organizer);
-    public Task<int> SaveChangesAsync() => appDbContext.SaveChangesAsync();
+    public Task<PagedResponse<OrganizerDto>> GetPagedAsync(PageRequest pageRequest, CancellationToken cancellationToken) =>
+        dbContext.Organizers.AsNoTracking()
+            .OrderBy(organizer => organizer.CompanyName).ThenBy(organizer => organizer.Id)
+            .Select(Projections.Organizer)
+            .ToPagedResponseAsync(pageRequest, cancellationToken);
+
+    public Task<bool> ExistsAsync(int id, CancellationToken cancellationToken) =>
+        dbContext.Organizers.AnyAsync(organizer => organizer.Id == id, cancellationToken);
+
+    public Task<bool> EmailExistsAsync(string email, CancellationToken cancellationToken) =>
+        dbContext.Organizers.AnyAsync(organizer => organizer.ContactEmail == email, cancellationToken);
+
+    public void Add(Organizer organizer) => dbContext.Organizers.Add(organizer);
 }

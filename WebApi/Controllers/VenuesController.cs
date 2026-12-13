@@ -5,27 +5,40 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace WebApi.Controllers;
 
+/// <summary>Venues where events take place.</summary>
 [ApiController]
-[Route("venues")]
+[Route("api/venues")]
+[Produces("application/json")]
 public class VenuesController(IVenueService venueService) : ControllerBase
 {
-    [HttpPost]
-    public async Task<IResult> AddVenue(VenueCreateDto dto)
-    {
-        var venue = await venueService.AddVenue(dto);
-        return Results.Created("/venues", venue);
-    }
-
+    /// <summary>Returns venues ordered by name.</summary>
     [HttpGet]
-    public async Task<IResult> GetVenues([FromQuery] PageRequest pageRequest)
+    [ProducesResponseType<Response<PagedResponse<VenueDto>>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<Response<PagedResponse<VenueDto>>>> GetVenues(
+        [FromQuery] PageRequest pageRequest, CancellationToken cancellationToken)
     {
-        return Results.Ok(await venueService.GetVenues(pageRequest));
+        return Ok(Response<PagedResponse<VenueDto>>.Ok(await venueService.GetPagedAsync(pageRequest, cancellationToken)));
     }
 
-    [HttpDelete("{id:int}")]
-    public async Task<IResult> DeleteVenue(int id)
+    /// <summary>Creates a venue.</summary>
+    [HttpPost]
+    [ProducesResponseType<Response<VenueDto>>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<Response<VenueDto>>> CreateVenue(CreateVenueDto dto, CancellationToken cancellationToken)
     {
-        await venueService.DeleteVenue(id);
-        return Results.NoContent();
+        var venue = await venueService.CreateAsync(dto, cancellationToken);
+        return Created($"/api/venues/{venue.Id}", Response<VenueDto>.Ok(venue, "Venue created."));
+    }
+
+    /// <summary>Deletes a venue that has no events.</summary>
+    [HttpDelete("{id:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeleteVenue(int id, CancellationToken cancellationToken)
+    {
+        await venueService.DeleteAsync(id, cancellationToken);
+        return NoContent();
     }
 }
