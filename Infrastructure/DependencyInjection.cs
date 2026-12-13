@@ -1,6 +1,7 @@
 using Application.Abstractions.Caching;
 using Application.Abstractions.Email;
 using Application.Abstractions.Locking;
+using Application.Abstractions.Media;
 using Application.Abstractions.Security;
 using Application.Options;
 using Application.Abstractions.Persistence;
@@ -9,6 +10,7 @@ using Infrastructure.Data;
 using Infrastructure.Email;
 using Infrastructure.HealthChecks;
 using Infrastructure.Locking;
+using Infrastructure.Media;
 using Infrastructure.Repositories;
 using Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
@@ -55,6 +57,7 @@ public static class DependencyInjection
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<ITokenService, JwtTokenService>();
+        services.AddSingleton<IQrCodeGenerator, QrCodeGenerator>();
 
         // Emails: rendered and queued by the request, delivered by a background worker.
         services.AddSingleton<EmailTemplateRenderer>();

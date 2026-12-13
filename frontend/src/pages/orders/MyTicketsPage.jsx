@@ -3,8 +3,9 @@ import { attendeesApi } from '../../api/endpoints.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import Pagination from '../../components/Pagination.jsx';
 import { Reveal, TiltCard } from '../../components/effects.jsx';
+import TicketQr from '../../components/TicketQr.jsx';
 import { AsyncContent, ButtonLink, EmptyState, PageHeader, StatusBadge } from '../../components/ui.jsx';
-import { barcodeBars, flightNumber, themeFor } from '../../lib/travel.js';
+import { flightNumber, themeFor } from '../../lib/travel.js';
 import { formatMoney } from '../../lib/format.js';
 import { useAsync } from '../../lib/useAsync.js';
 
@@ -22,7 +23,7 @@ export default function MyTicketsPage() {
 
   return (
     <>
-      <PageHeader kicker="Boarding passes" title="My tickets" subtitle="Show the code at the gate. Check-in opens two hours before departure." />
+      <PageHeader kicker="Boarding passes" title="My tickets" subtitle="Tap a QR code to open it full screen at the gate. Check-in opens two hours before departure." />
       <AsyncContent isLoading={isLoading} error={error} onRetry={reload}>
         {data?.items.length === 0 ? (
           <EmptyState icon="🎟️" title="No boarding passes yet" text="Your tickets will land here after payment." action={<ButtonLink to="/events">Browse events</ButtonLink>} />
@@ -84,11 +85,7 @@ function BoardingPass({ ticket, passenger, copied, onCopy }) {
             <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Flight</p>
             <p className="font-mono text-sm font-bold text-slate-900">{flightNumber(ticket.code)}</p>
           </div>
-          <div className="flex h-16 items-stretch gap-px" aria-label="Barcode">
-            {barcodeBars(ticket.code).slice(0, 26).map((width, index) => (
-              <span key={index} className={index % 2 ? 'bg-transparent' : 'bg-slate-900'} style={{ width }} />
-            ))}
-          </div>
+          <TicketQr code={ticket.code} title={ticket.eventTitle} subtitle={`${ticket.ticketTypeName} · ${passenger}`} />
           {ticket.isCheckedIn ? <StatusBadge status="CheckedIn" label="Boarded" /> : <StatusBadge status="Published" label="Valid" />}
         </div>
       </div>

@@ -100,4 +100,22 @@ public class AuthorizationTests(ApiFactory factory) : ApiTestBase(factory)
         var publicDetails = await CreateClient().GetAsync($"/api/events/{created.Id}", Ct);
         Assert.Equal(HttpStatusCode.OK, publicDetails.StatusCode);
     }
+
+    [Fact]
+    public async Task TicketQrCode_IsAPng_ForTheOwner_AndForbiddenForOthers()
+    {
+        var carol = await CreateClientAsync("carol@example.com");
+        var tickets = (await ReadAsync<PagedResponse<TicketDto>>(await carol.GetAsync("/api/attendees/3/tickets", Ct))).Data!;
+        var code = tickets.Items.First().Code;
+
+        var own = await carol.GetAsync($"/api/tickets/{code}/qr", Ct);
+        Assert.Equal(HttpStatusCode.OK, own.StatusCode);
+        Assert.Equal("image/png", own.Content.Headers.ContentType?.MediaType);
+        var png = await own.Content.ReadAsByteArrayAsync(Ct);
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, png[..4]); // PNG signature
+
+        var dave = await CreateClientAsync("dave@example.com");
+        Assert.Equal(HttpStatusCode.Forbidden, (await dave.GetAsync($"/api/tickets/{code}/qr", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CreateClient().GetAsync($"/api/tickets/{code}/qr", Ct)).StatusCode);
+    }
 }

@@ -204,7 +204,8 @@ Without Redis the API works with the in-memory cache only.
 | Auth & roles | `AuthContext`, `RequireAuth` route guard with roles, navigation and buttons shown by role (attendee / organizer / admin) |
 | Pages | Sign in / sign up (attendee or organizer), email confirmation, forgot / reset password; event catalog with search, filters, sorting and pagination (state in the URL); event details with ticket purchase and reviews; create / edit event, ticket types, publish / cancel / delete, sales report; my orders (15-minute countdown, pay, cancel) and my tickets; organizer dashboard with check-in by ticket code; admin (top events, venues, attendees, organizers); profile and password change |
 | Forms | react-hook-form with client rules mirroring the API; server ProblemDetails errors shown next to the fields |
-| Design | Travel theme: events as destination postcards (city codes, "departs" stamps), tickets as boarding passes with a barcode, itinerary-style orders |
+| Design | Travel theme: events as destination postcards (city codes, "departs" stamps), tickets as boarding passes with a real QR code, itinerary-style orders |
+| QR tickets | Every ticket has a QR code (`GET /api/tickets/{code}/qr`, PNG via QRCoder, error-correction level Q); tap it to open full screen at the gate. Organizers check guests in with the **camera scanner** (qr-scanner: native `BarcodeDetector` where available, WebWorker fallback) or by typing the code |
 | Effects | Animated aurora hero with a paper plane flying along a dashed route, sunset gradient text, glass header, 3D tilt cards with cursor glare, reveal-on-scroll, count-up stats, destination marquee, shimmer skeletons, confetti after payment, page transitions — pure CSS/React, no animation libraries; all motion is disabled for `prefers-reduced-motion` |
 | UX | Loading and empty states everywhere, responsive layout with a mobile menu, one consistent design system |
 | Security | User content is rendered as text (React escaping, no `dangerouslySetInnerHTML`) |
@@ -254,7 +255,7 @@ and a plain-text alternative:
 |---|---|
 | Confirm your email | after registration / "resend confirmation" |
 | Reset your password | "forgot password" |
-| Your tickets (order #N) | after an order is paid: ticket types, codes, total |
+| Your tickets (order #N) | after an order is paid: ticket types, codes, total and a **QR code per ticket** embedded in the email (`cid:` inline images, visible without loading external content) |
 | Event cancelled | to every buyer when the organizer cancels an event (with refund amount) |
 
 **Delivery never blocks or breaks a request.** The service renders the email and puts it into a queue;

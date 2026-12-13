@@ -1,3 +1,4 @@
+using Application.Abstractions.Media;
 using Application.Abstractions.Persistence;
 using Application.Abstractions.Security;
 using Application.Exceptions;
@@ -16,10 +17,11 @@ public class TicketServiceTests
     private readonly ITicketRepository tickets = Substitute.For<ITicketRepository>();
     private readonly UnitOfWorkFake unitOfWork = new();
     private readonly FakeTimeProvider clock = new();
+    private readonly IQrCodeGenerator qr = Substitute.For<IQrCodeGenerator>();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private TicketService CreateService(ICurrentUser user) => new(tickets, unitOfWork, user, clock);
+    private TicketService CreateService(ICurrentUser user) => new(tickets, unitOfWork, user, qr, clock);
 
     private Ticket GivenTicket(OrderStatus orderStatus = OrderStatus.Paid, double startsInHours = 1)
     {
@@ -81,5 +83,28 @@ public class TicketServiceTests
         var ticket = await CreateService(FakeCurrentUser.Attendee(1)).GetAsync(Code, Ct);
         Assert.Equal(Code, ticket.Code);
         await Assert.ThrowsAsync<ForbiddenException>(() => CreateService(FakeCurrentUser.Attendee(2)).GetAsync(Code, Ct));
+    }
+
+    [Fact]
+    public async Task QrCode_EncodesTheTicketCode_ForOwnerAndEventOrganizer()
+    {
+        GivenTicket();
+        qr.GeneratePng(Code.ToString(), Arg.Any<int>()).Returns([0x89, 0x50, 0x4E, 0x47]);
+
+        var forOwner = await CreateService(FakeCurrentUser.Attendee(1)).GetQrCodeAsync(Code, Ct);
+        var forOrganizer = await CreateService(FakeCurrentUser.Organizer(3)).GetQrCodeAsync(Code, Ct);
+
+        Assert.Equal(0x89, forOwner[0]);
+        Assert.Equal(forOwner, forOrganizer);
+    }
+
+    [Fact]
+    public async Task QrCode_IsForbiddenForOtherUsers()
+    {
+        GivenTicket();
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => CreateService(FakeCurrentUser.Attendee(2)).GetQrCodeAsync(Code, Ct));
+        await Assert.ThrowsAsync<ForbiddenException>(() => CreateService(FakeCurrentUser.Organizer(99)).GetQrCodeAsync(Code, Ct));
+        qr.DidNotReceiveWithAnyArgs().GeneratePng(default!, default);
     }
 }

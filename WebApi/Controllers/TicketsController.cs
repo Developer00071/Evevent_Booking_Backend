@@ -21,6 +21,19 @@ public class TicketsController(ITicketService ticketService) : ControllerBase
         return Ok(Response<TicketDto>.Ok(await ticketService.GetAsync(code, cancellationToken)));
     }
 
+    /// <summary>QR code of the ticket as a PNG image (show it at the entrance).</summary>
+    [HttpGet("{code:guid}/qr")]
+    [Produces("image/png")]
+    [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK, "image/png")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> GetQrCode(Guid code, CancellationToken cancellationToken)
+    {
+        var png = await ticketService.GetQrCodeAsync(code, cancellationToken);
+        Response.Headers.CacheControl = "private, max-age=3600";
+        return File(png, "image/png");
+    }
+
     /// <summary>Checks in a paid ticket at the entrance (event organizer or admin). Opens two hours before the event.</summary>
     [HttpPost("{code:guid}/check-in")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

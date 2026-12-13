@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { catalogApi, ticketsApi } from '../../api/endpoints.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { hasRole, Roles } from '../../auth/roles.js';
 import Pagination from '../../components/Pagination.jsx';
+import QrScannerDialog from '../../components/QrScannerDialog.jsx';
 import { Alert, AsyncContent, Button, ButtonLink, Card, EmptyState, Field, Input, PageHeader, StatusBadge } from '../../components/ui.jsx';
 import { getErrorMessage } from '../../lib/errors.js';
 import { formatDateTime, formatMoney } from '../../lib/format.js';
@@ -69,21 +70,32 @@ function CheckInPanel() {
   const [message, setMessage] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [scanning, setScanning] = useState(false);
 
-  const lookup = async (event) => {
-    event.preventDefault();
+  const find = useCallback(async (value) => {
     setError(null);
     setMessage(null);
     setTicket(null);
     setBusy(true);
     try {
-      setTicket(await ticketsApi.get(code.trim()));
+      setTicket(await ticketsApi.get(value.trim()));
     } catch (exception) {
       setError(exception.response?.status === 404 ? 'Ticket not found.' : getErrorMessage(exception));
     } finally {
       setBusy(false);
     }
+  }, []);
+
+  const lookup = (event) => {
+    event.preventDefault();
+    find(code);
   };
+
+  const onScanned = useCallback((scanned) => {
+    setScanning(false);
+    setCode(scanned);
+    find(scanned);
+  }, [find]);
 
   const checkIn = async () => {
     setError(null);
@@ -102,7 +114,12 @@ function CheckInPanel() {
   return (
     <Card className="h-fit">
       <h2 className="text-lg font-semibold text-slate-900">Check-in</h2>
-      <form onSubmit={lookup} className="mt-4 space-y-3">
+      <Button className="mt-4 w-full" onClick={() => setScanning(true)}>📷 Scan QR code</Button>
+      {scanning && <QrScannerDialog onDetected={onScanned} onClose={() => setScanning(false)} />}
+      <div className="my-4 flex items-center gap-3 text-xs text-slate-400">
+        <span className="h-px flex-1 bg-slate-200" /> or enter the code <span className="h-px flex-1 bg-slate-200" />
+      </div>
+      <form onSubmit={lookup} className="space-y-3">
         <Field label="Ticket code">
           <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="xxxxxxxx-xxxx-…" className="font-mono" />
         </Field>

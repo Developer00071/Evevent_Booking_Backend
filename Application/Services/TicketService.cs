@@ -1,9 +1,11 @@
+using Application.Abstractions.Media;
 using Application.Abstractions.Persistence;
 using Application.Abstractions.Security;
 using Application.Common;
 using Application.DTOs;
 using Application.Exceptions;
 using Application.Interfaces;
+using Domain.Entities;
 using Domain.Enums;
 
 namespace Application.Services;
@@ -12,19 +14,12 @@ public class TicketService(
     ITicketRepository ticketRepository,
     IUnitOfWork unitOfWork,
     ICurrentUser currentUser,
+    IQrCodeGenerator qrCodeGenerator,
     TimeProvider timeProvider) : ITicketService
 {
     public async Task<TicketDto> GetAsync(Guid code, CancellationToken cancellationToken = default)
     {
-        var ticket = await ticketRepository.GetByCodeWithDetailsAsync(code, cancellationToken)
-            ?? throw NotFoundException.For("Ticket");
-
-        // The owner, the event organizer (at the entrance) and admins can see a ticket.
-        if (ticket.AttendeeId != currentUser.AttendeeId && !currentUser.CanManageEvent(ticket.TicketType.Event.OrganizerId))
-        {
-            throw new ForbiddenException();
-        }
-
+        var ticket = await GetAccessibleTicketAsync(code, cancellationToken);
         return new TicketDto
         {
             Code = ticket.Code,
@@ -33,6 +28,12 @@ public class TicketService(
             Price = ticket.Price,
             IsCheckedIn = ticket.IsCheckedIn
         };
+    }
+
+    public async Task<byte[]> GetQrCodeAsync(Guid code, CancellationToken cancellationToken = default)
+    {
+        var ticket = await GetAccessibleTicketAsync(code, cancellationToken);
+        return qrCodeGenerator.GeneratePng(ticket.Code.ToString());
     }
 
     public async Task CheckInAsync(Guid code, CancellationToken cancellationToken = default)
@@ -63,5 +64,18 @@ public class TicketService(
         ticket.IsCheckedIn = true;
         ticket.CheckedInAt = now;
         await unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>The owner, the event organizer (at the entrance) and admins can see a ticket.</summary>
+    private async Task<Ticket> GetAccessibleTicketAsync(Guid code, CancellationToken cancellationToken)
+    {
+        var ticket = await ticketRepository.GetByCodeWithDetailsAsync(code, cancellationToken)
+            ?? throw NotFoundException.For("Ticket");
+        if (ticket.AttendeeId != currentUser.AttendeeId && !currentUser.CanManageEvent(ticket.TicketType.Event.OrganizerId))
+        {
+            throw new ForbiddenException();
+        }
+
+        return ticket;
     }
 }

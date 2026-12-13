@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Application.Abstractions.Email;
+using Application.Abstractions.Media;
 using Application.DTOs;
 using Application.Options;
 using Microsoft.Extensions.Logging;
@@ -15,6 +16,7 @@ public sealed class QueuedEmailService(
     IEmailQueue queue,
     EmailTemplateRenderer renderer,
     AuthOptions authOptions,
+    IQrCodeGenerator qrCodeGenerator,
     ILogger<QueuedEmailService> logger) : IEmailService
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -55,6 +57,8 @@ public sealed class QueuedEmailService(
         var subject = $"Your tickets for {eventTitle} (order #{order.Id})";
 
         var rows = new StringBuilder();
+        var passes = new StringBuilder();
+        var images = new List<EmailImage>();
         var text = new StringBuilder($"Hi {fullName},\n\nPayment for order #{order.Id} was received. Your tickets for {eventTitle}:\n\n");
         foreach (var ticket in order.Tickets)
         {
@@ -64,6 +68,14 @@ public sealed class QueuedEmailService(
                 .Append("<td align=\"right\" style=\"padding:10px;border-top:1px solid #e5e7eb;\">").Append(Money(ticket.Price)).Append("</td>")
                 .Append("</tr>");
             text.Append($"- {ticket.TicketTypeName}: {ticket.Code} ({Money(ticket.Price)})\n");
+
+            // One QR code per ticket, embedded in the email (cid:) so it is visible without loading external images.
+            var contentId = $"qr-{ticket.Code:N}";
+            images.Add(new EmailImage(contentId, qrCodeGenerator.GeneratePng(ticket.Code.ToString(), pixelsPerModule: 6)));
+            passes.Append("<div style=\"display:inline-block;vertical-align:top;margin:6px;border:1px solid #e5e7eb;border-radius:12px;padding:12px;text-align:center;\">")
+                .Append("<img src=\"cid:").Append(contentId).Append("\" width=\"150\" height=\"150\" alt=\"QR code ").Append(ticket.Code).Append("\" style=\"display:block;\">")
+                .Append("<div style=\"font-size:12px;font-weight:600;margin-top:6px;\">").Append(EmailTemplateRenderer.Encode(ticket.TicketTypeName)).Append("</div>")
+                .Append("</div>");
         }
         text.Append($"\nTotal: {Money(order.TotalAmount)}\n\nShow the ticket code at the entrance.");
 
@@ -75,8 +87,8 @@ public sealed class QueuedEmailService(
                 ["EventTitle"] = eventTitle,
                 ["Total"] = Money(order.TotalAmount)
             },
-            new Dictionary<string, string> { ["TicketRows"] = rows.ToString() });
-        return EnqueueAsync(email, fullName, subject, html, text.ToString(), cancellationToken);
+            new Dictionary<string, string> { ["TicketRows"] = rows.ToString(), ["QrCodes"] = passes.ToString() });
+        return EnqueueAsync(email, fullName, subject, html, text.ToString(), cancellationToken, images);
     }
 
     public Task SendEventCancelledAsync(string email, string fullName, string eventTitle, DateTime eventStart, int orderId,
@@ -102,11 +114,12 @@ public sealed class QueuedEmailService(
         return EnqueueAsync(email, fullName, subject, html, text, cancellationToken);
     }
 
-    private async Task EnqueueAsync(string to, string toName, string subject, string html, string text, CancellationToken cancellationToken)
+    private async Task EnqueueAsync(string to, string toName, string subject, string html, string text,
+        CancellationToken cancellationToken, IReadOnlyList<EmailImage>? images = null)
     {
         try
         {
-            await queue.EnqueueAsync(new EmailMessage(to, toName, subject, html, text), cancellationToken);
+            await queue.EnqueueAsync(new EmailMessage(to, toName, subject, html, text) { Images = images ?? [] }, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

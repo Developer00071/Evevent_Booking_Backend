@@ -29,13 +29,3 @@ export const categoryEmoji = (name = '') => CATEGORY_EMOJI[name.toLowerCase()] ?
 /** Flight-style number from a ticket code, e.g. "TT-98F1". */
 export const flightNumber = (code = '') => `TT-${code.replace(/-/g, '').slice(0, 4).toUpperCase()}`;
 
-/** Deterministic barcode bars (widths 1–3) from a ticket code. */
-export function barcodeBars(code = '') {
-  return code
-    .replace(/-/g, '')
-    .split('')
-    .flatMap((char) => {
-      const value = parseInt(char, 16) || 0;
-      return [(value % 3) + 1, ((value >> 2) % 2) + 1];
-    });
-}

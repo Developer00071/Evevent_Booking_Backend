@@ -48,6 +48,8 @@ export const attendeesApi = {
 
 export const ticketsApi = {
   get: (code) => get(`/tickets/${code}`),
+  /** PNG of the ticket's QR code (needs the access token, so it is fetched as a blob, not used as <img src>). */
+  qr: (code) => api.get(`/tickets/${code}/qr`, { responseType: 'blob' }).then((response) => response.data),
   checkIn: (code) => post(`/tickets/${code}/check-in`),
 };
 
