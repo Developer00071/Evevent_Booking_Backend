@@ -1,5 +1,7 @@
 # ✈️ TripTix — Event Booking Platform
 
+[![CI](https://github.com/Developer00071/Evevent_Booking_Backend/actions/workflows/ci.yml/badge.svg)](https://github.com/Developer00071/Evevent_Booking_Backend/actions/workflows/ci.yml)
+
 *Tickets to your next adventure.* A full-stack event booking platform: venues, organizers, categories, events,
 ticket types, orders with a 15-minute reservation, boarding-pass tickets with check-in, reviews and sales reports.
 
@@ -232,6 +234,16 @@ and drop it afterwards — your development database is never touched. The Postg
 2. the WebApi User Secrets (`ConnectionStrings:DefaultConnection`) — so locally it works with no extra setup.
 
 If no server is configured or reachable, the integration tests are **skipped** with the reason, unit tests still run.
+
+## Continuous integration
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main` and on pull requests:
+
+| Job | What it checks |
+|---|---|
+| **Backend** | `dotnet build -warnaserror` (Release), no pending EF Core model changes, all unit and integration tests against a PostgreSQL service container |
+| **Frontend** | `npm ci` + production build |
+| **Docker** | builds the images, starts the whole `docker compose` stack and checks: `/health` reports PostgreSQL **and Redis** healthy, the SPA is served by nginx, the catalog API answers, a demo user can sign in, and a password-reset email travels through the Redis queue to Mailpit |
 
 ## Email
 
