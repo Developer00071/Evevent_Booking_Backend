@@ -16,7 +16,7 @@ Stack: .NET 10, ASP.NET Core Web API, EF Core 10 + PostgreSQL (Npgsql).
 
 - Never delete files, code or data without the owner's explicit "yes".
 - Work in stages. Before each stage show the plan and the list of files, and wait for "ok".
-- Never commit or push without an explicit command.
+- Commit to `main` after each completed stage, authored by the owner only — no `Co-Authored-By` or other AI attribution lines. Never push without an explicit command.
 - New NuGet / npm packages only with the owner's consent.
 - After each stage: `dotnet build` with no errors or warnings, `dotnet test` green,
   plus a short summary of what changed and what to check manually.
