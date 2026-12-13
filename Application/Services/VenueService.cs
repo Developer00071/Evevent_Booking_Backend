@@ -1,3 +1,4 @@
+using Application.Common;
 using System.Net;
 using Application;
 using Application.DTOs;
@@ -32,7 +33,7 @@ public class VenueService(IVenueRepository venueRepository, IEventRepository eve
         };
     }
 
-    public async Task<List<VenueDto>> GetVenues()
+    public async Task<PagedResponse<VenueDto>> GetVenues(PageRequest pageRequest)
     {
         return await venueRepository.GetQuery().AsNoTracking()
             .OrderBy(venue => venue.Id)
@@ -43,7 +44,7 @@ public class VenueService(IVenueRepository venueRepository, IEventRepository eve
                 Address = venue.Address,
                 City = venue.City,
                 Capacity = venue.Capacity
-            }).ToListAsync();
+            }).ToPagedResponseAsync(pageRequest);
     }
 
     public async Task DeleteVenue(int id)

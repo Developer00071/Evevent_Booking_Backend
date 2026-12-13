@@ -1,3 +1,4 @@
+using Application.Common;
 using Application.DTOs;
 using Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
@@ -16,9 +17,9 @@ public class AttendeesController(IAttendeeService attendeeService) : ControllerB
     }
 
     [HttpGet]
-    public async Task<IResult> GetAttendees()
+    public async Task<IResult> GetAttendees([FromQuery] PageRequest pageRequest)
     {
-        return Results.Ok(await attendeeService.GetAttendees());
+        return Results.Ok(await attendeeService.GetAttendees(pageRequest));
     }
 
     [HttpPut("{id:int}/profile")]
@@ -29,14 +30,14 @@ public class AttendeesController(IAttendeeService attendeeService) : ControllerB
     }
 
     [HttpGet("{id:int}/orders")]
-    public async Task<IResult> GetOrders(int id)
+    public async Task<IResult> GetOrders(int id, [FromQuery] PageRequest pageRequest)
     {
-        return Results.Ok(await attendeeService.GetAttendeeOrders(id));
+        return Results.Ok(await attendeeService.GetAttendeeOrders(id, pageRequest));
     }
 
     [HttpGet("{id:int}/tickets")]
-    public async Task<IResult> GetTickets(int id)
+    public async Task<IResult> GetTickets(int id, [FromQuery] PageRequest pageRequest)
     {
-        return Results.Ok(await attendeeService.GetAttendeeTickets(id));
+        return Results.Ok(await attendeeService.GetAttendeeTickets(id, pageRequest));
     }
 }

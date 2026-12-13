@@ -1,3 +1,4 @@
+using Application.Common;
 using System.Net;
 using Application;
 using Application.DTOs;
@@ -24,7 +25,7 @@ public class OrganizerService(IOrganizerRepository organizerRepository, IEventRe
         return EventBookingMapper.MapOrganizer(organizer);
     }
 
-    public async Task<List<OrganizerDto>> GetOrganizers()
+    public async Task<PagedResponse<OrganizerDto>> GetOrganizers(PageRequest pageRequest)
     {
         return await organizerRepository.GetQuery().AsNoTracking()
             .OrderBy(organizer => organizer.Id)
@@ -34,10 +35,10 @@ public class OrganizerService(IOrganizerRepository organizerRepository, IEventRe
                 CompanyName = organizer.CompanyName,
                 ContactEmail = organizer.ContactEmail,
                 Phone = organizer.Phone
-            }).ToListAsync();
+            }).ToPagedResponseAsync(pageRequest);
     }
 
-    public async Task<List<EventDto>> GetOrganizerEvents(int id)
+    public async Task<PagedResponse<EventDto>> GetOrganizerEvents(int id, PageRequest pageRequest)
     {
         var exists = await organizerRepository.GetQuery().AnyAsync(organizer => organizer.Id == id);
         if (!exists)
@@ -48,6 +49,7 @@ public class OrganizerService(IOrganizerRepository organizerRepository, IEventRe
         return await eventRepository.GetQuery().AsNoTracking()
             .Where(eventEntity => eventEntity.OrganizerId == id)
             .OrderBy(eventEntity => eventEntity.StartDate)
+            .ThenBy(eventEntity => eventEntity.Id)
             .Select(eventEntity => new EventDto
             {
                 Id = eventEntity.Id,
@@ -56,6 +58,6 @@ public class OrganizerService(IOrganizerRepository organizerRepository, IEventRe
                 City = eventEntity.Venue.City,
                 Status = eventEntity.Status,
                 MinPrice = eventEntity.TicketTypes.Min(ticketType => (decimal?)ticketType.Price)
-            }).ToListAsync();
+            }).ToPagedResponseAsync(pageRequest);
     }
 }

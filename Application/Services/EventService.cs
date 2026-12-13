@@ -1,3 +1,4 @@
+using Application.Common;
 using System.Net;
 using Application;
 using Application.DTOs;
@@ -11,20 +12,26 @@ namespace Application.Services;
 
 public class EventService(IEventRepository eventRepository, IVenueRepository venueRepository, IOrganizerRepository organizerRepository, ICategoryRepository categoryRepository, ITicketTypeRepository ticketTypeRepository, IReviewRepository reviewRepository, ITicketRepository ticketRepository, IAttendeeRepository attendeeRepository, IOrderRepository orderRepository) : IEventService
 {
-    public async Task<List<EventDto>> GetEvents(
+    public async Task<PagedResponse<EventDto>> GetEvents(
         string? city, int? categoryId, DateTime? dateFrom, DateTime? dateTo, decimal? maxPrice,
-        string? search, string sortBy, string sortDir)
+        string? search, string sortBy, string sortDir, PageRequest pageRequest)
     {
         if (dateFrom.HasValue && dateTo.HasValue && dateFrom > dateTo)
         {
             throw new ApiException((int)HttpStatusCode.BadRequest, "dateFrom must be earlier than dateTo.");
+        }
+        if (!string.Equals(sortDir, "asc", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ApiException((int)HttpStatusCode.BadRequest, "sortDir must be asc or desc.");
         }
 
         var query = eventRepository.GetQuery().AsNoTracking()
             .Where(eventEntity => eventEntity.Status == EventStatus.Published);
         if (!string.IsNullOrWhiteSpace(city))
         {
-            query = query.Where(eventEntity => eventEntity.Venue.City == city);
+            var normalizedCity = city.Trim().ToLower();
+            query = query.Where(eventEntity => eventEntity.Venue.City.ToLower() == normalizedCity);
         }
         if (categoryId.HasValue)
         {
@@ -40,16 +47,16 @@ public class EventService(IEventRepository eventRepository, IVenueRepository ven
         }
         if (maxPrice.HasValue)
         {
-            query = query.Where(eventEntity => eventEntity.TicketTypes.Any()
-                && eventEntity.TicketTypes.Min(ticketType => ticketType.Price) <= maxPrice.Value);
+            query = query.Where(eventEntity => eventEntity.TicketTypes.Any(ticketType => ticketType.Price <= maxPrice.Value));
         }
         if (!string.IsNullOrWhiteSpace(search))
         {
-            query = query.Where(eventEntity => eventEntity.Title.Contains(search));
+            var normalizedSearch = search.Trim().ToLower();
+            query = query.Where(eventEntity => eventEntity.Title.ToLower().Contains(normalizedSearch));
         }
 
         var descending = string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase);
-        query = sortBy.ToLowerInvariant() switch
+        IOrderedQueryable<Event> ordered = sortBy.ToLowerInvariant() switch
         {
             "price" => descending
                 ? query.OrderByDescending(eventEntity => eventEntity.TicketTypes.Min(ticketType => (decimal?)ticketType.Price))
@@ -62,13 +69,10 @@ public class EventService(IEventRepository eventRepository, IVenueRepository ven
                 : query.OrderBy(eventEntity => eventEntity.StartDate),
             _ => throw new ApiException((int)HttpStatusCode.BadRequest, "sortBy must be date, price, or title.")
         };
-        if (!string.Equals(sortDir, "asc", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ApiException((int)HttpStatusCode.BadRequest, "sortDir must be asc or desc.");
-        }
 
-        return await query.Select(eventEntity => new EventDto
+        return await ordered
+            .ThenBy(eventEntity => eventEntity.Id)
+            .Select(eventEntity => new EventDto
             {
                 Id = eventEntity.Id,
                 Title = eventEntity.Title,
@@ -76,38 +80,54 @@ public class EventService(IEventRepository eventRepository, IVenueRepository ven
                 City = eventEntity.Venue.City,
                 Status = eventEntity.Status,
                 MinPrice = eventEntity.TicketTypes.Min(ticketType => (decimal?)ticketType.Price)
-            }).ToListAsync();
+            })
+            .ToPagedResponseAsync(pageRequest);
     }
 
     public async Task<EventDetailsDto> GetEvent(int id)
     {
-        var eventEntity = await eventRepository.GetQuery().AsNoTracking()
-            .Include(item => item.Venue)
-            .Include(item => item.Organizer)
-            .Include(item => item.Categories)
-            .Include(item => item.TicketTypes)
-            .Include(item => item.Reviews).ThenInclude(review => review.Attendee)
-            .FirstOrDefaultAsync(item => item.Id == id)
-            ?? throw new ApiException((int)HttpStatusCode.NotFound, "Event not found.");
-        return new EventDetailsDto
-        {
-            Id = eventEntity.Id,
-            Title = eventEntity.Title,
-            Description = eventEntity.Description,
-            StartDate = eventEntity.StartDate,
-            EndDate = eventEntity.EndDate,
-            Status = eventEntity.Status,
-            Venue = EventBookingMapper.MapVenue(eventEntity.Venue),
-            OrganizerName = eventEntity.Organizer.CompanyName,
-            Categories = eventEntity.Categories.Select(category => new CategoryDto
+        // Single projection: reviews are aggregated in SQL instead of being loaded into memory,
+        // and collections are loaded with split queries (configured globally) to avoid a cartesian product.
+        return await eventRepository.GetQuery().AsNoTracking()
+            .Where(eventEntity => eventEntity.Id == id)
+            .Select(eventEntity => new EventDetailsDto
             {
-                Id = category.Id,
-                Name = category.Name
-            }).ToList(),
-            TicketTypes = eventEntity.TicketTypes.Select(EventBookingMapper.MapTicketType).ToList(),
-            AverageRating = eventEntity.Reviews.Count == 0 ? 0 : eventEntity.Reviews.Average(review => review.Rating),
-            ReviewsCount = eventEntity.Reviews.Count
-        };
+                Id = eventEntity.Id,
+                Title = eventEntity.Title,
+                Description = eventEntity.Description,
+                StartDate = eventEntity.StartDate,
+                EndDate = eventEntity.EndDate,
+                Status = eventEntity.Status,
+                Venue = new VenueDto
+                {
+                    Id = eventEntity.Venue.Id,
+                    Name = eventEntity.Venue.Name,
+                    Address = eventEntity.Venue.Address,
+                    City = eventEntity.Venue.City,
+                    Capacity = eventEntity.Venue.Capacity
+                },
+                OrganizerName = eventEntity.Organizer.CompanyName,
+                Categories = eventEntity.Categories
+                    .OrderBy(category => category.Name)
+                    .Select(category => new CategoryDto { Id = category.Id, Name = category.Name })
+                    .ToList(),
+                TicketTypes = eventEntity.TicketTypes
+                    .OrderBy(ticketType => ticketType.Price)
+                    .Select(ticketType => new TicketTypeDto
+                    {
+                        Id = ticketType.Id,
+                        Name = ticketType.Name,
+                        Price = ticketType.Price,
+                        Quantity = ticketType.Quantity,
+                        SoldCount = ticketType.SoldCount,
+                        Available = ticketType.Quantity - ticketType.SoldCount
+                    })
+                    .ToList(),
+                AverageRating = eventEntity.Reviews.Average(review => (double?)review.Rating) ?? 0,
+                ReviewsCount = eventEntity.Reviews.Count
+            })
+            .FirstOrDefaultAsync()
+            ?? throw new ApiException((int)HttpStatusCode.NotFound, "Event not found.");
     }
 
     public async Task<EventDto> AddEvent(EventCreateDto dto)
@@ -225,6 +245,14 @@ public class EventService(IEventRepository eventRepository, IVenueRepository ven
     {
         var eventEntity = await eventRepository.GetQuery().FirstOrDefaultAsync(item => item.Id == id)
             ?? throw new ApiException((int)HttpStatusCode.NotFound, "Event not found.");
+        var hasActiveOrders = await orderRepository.GetQuery().AnyAsync(order =>
+            (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Paid) &&
+            order.Tickets.Any(ticket => ticket.TicketType.EventId == id));
+        if (hasActiveOrders)
+        {
+            throw new ApiException((int)HttpStatusCode.Conflict, "Event has active orders. Cancel the event instead of deleting it.");
+        }
+
         eventEntity.IsDeleted = true;
         await eventRepository.SaveChangesAsync();
     }
@@ -249,7 +277,7 @@ public class EventService(IEventRepository eventRepository, IVenueRepository ven
         return EventBookingMapper.MapTicketType(ticketType);
     }
 
-    public async Task<List<ReviewDto>> GetReviews(int eventId)
+    public async Task<PagedResponse<ReviewDto>> GetReviews(int eventId, PageRequest pageRequest)
     {
         var eventExists = await eventRepository.GetQuery().AnyAsync(item => item.Id == eventId);
         if (!eventExists)
@@ -259,6 +287,7 @@ public class EventService(IEventRepository eventRepository, IVenueRepository ven
 
         return await reviewRepository.GetQuery().AsNoTracking().Where(review => review.EventId == eventId)
             .OrderByDescending(review => review.CreatedAt)
+            .ThenByDescending(review => review.Id)
             .Select(review => new ReviewDto
             {
                 Id = review.Id,
@@ -267,7 +296,7 @@ public class EventService(IEventRepository eventRepository, IVenueRepository ven
                 Rating = review.Rating,
                 Comment = review.Comment,
                 CreatedAt = review.CreatedAt
-            }).ToListAsync();
+            }).ToPagedResponseAsync(pageRequest);
     }
 
     public async Task<ReviewDto> AddReview(int eventId, ReviewCreateDto dto)

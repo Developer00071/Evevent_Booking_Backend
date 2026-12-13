@@ -39,7 +39,11 @@ builder.Services.AddCors(options => options.AddPolicy(CorsOptions.PolicyName, po
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
-builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(
+    connectionString,
+    npgsql => npgsql
+        .EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(2), errorCodesToAdd: null)
+        .UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
 builder.Services.AddScoped<IVenueRepository, VenueRepository>();
 builder.Services.AddScoped<IOrganizerRepository, OrganizerRepository>();
 builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
@@ -62,6 +66,12 @@ builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddHostedService<OrderExpirationService>();
 
 var app = builder.Build();
+
+var databaseSection = app.Configuration.GetSection("Database");
+await DatabaseInitializer.InitializeAsync(
+    app.Services,
+    migrate: databaseSection.GetValue<bool>("MigrateOnStartup"),
+    seedDemoData: databaseSection.GetValue<bool>("SeedDemoData"));
 
 app.UseMiddleware<ApiExceptionMiddleware>();
 app.UseSwagger();

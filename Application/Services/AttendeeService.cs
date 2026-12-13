@@ -1,3 +1,4 @@
+using Application.Common;
 using System.Net;
 using Application;
 using Application.DTOs;
@@ -30,7 +31,7 @@ public class AttendeeService(IAttendeeRepository attendeeRepository, IOrderRepos
         return EventBookingMapper.MapAttendee(attendee);
     }
 
-    public async Task<List<AttendeeDto>> GetAttendees()
+    public async Task<PagedResponse<AttendeeDto>> GetAttendees(PageRequest pageRequest)
     {
         return await attendeeRepository.GetQuery().AsNoTracking()
             .OrderBy(attendee => attendee.Id)
@@ -40,7 +41,7 @@ public class AttendeeService(IAttendeeRepository attendeeRepository, IOrderRepos
                 FullName = attendee.FullName,
                 Email = attendee.Email,
                 RegisteredAt = attendee.RegisteredAt
-            }).ToListAsync();
+            }).ToPagedResponseAsync(pageRequest);
     }
 
     public async Task UpdateAttendeeProfile(int id, AttendeeProfileDto dto)
@@ -59,7 +60,7 @@ public class AttendeeService(IAttendeeRepository attendeeRepository, IOrderRepos
         await attendeeRepository.SaveChangesAsync();
     }
 
-    public async Task<List<OrderDto>> GetAttendeeOrders(int id)
+    public async Task<PagedResponse<OrderDto>> GetAttendeeOrders(int id, PageRequest pageRequest)
     {
         var exists = await attendeeRepository.GetQuery().AnyAsync(attendee => attendee.Id == id);
         if (!exists)
@@ -69,6 +70,7 @@ public class AttendeeService(IAttendeeRepository attendeeRepository, IOrderRepos
 
         return await orderRepository.GetQuery().AsNoTracking().Where(order => order.AttendeeId == id)
             .OrderByDescending(order => order.CreatedAt)
+            .ThenByDescending(order => order.Id)
             .Select(order => new OrderDto
             {
                 Id = order.Id,
@@ -83,10 +85,10 @@ public class AttendeeService(IAttendeeRepository attendeeRepository, IOrderRepos
                     Price = ticket.Price,
                     IsCheckedIn = ticket.IsCheckedIn
                 }).ToList()
-            }).ToListAsync();
+            }).ToPagedResponseAsync(pageRequest);
     }
 
-    public async Task<List<TicketDto>> GetAttendeeTickets(int id)
+    public async Task<PagedResponse<TicketDto>> GetAttendeeTickets(int id, PageRequest pageRequest)
     {
         var exists = await attendeeRepository.GetQuery().AnyAsync(attendee => attendee.Id == id);
         if (!exists)
@@ -96,6 +98,8 @@ public class AttendeeService(IAttendeeRepository attendeeRepository, IOrderRepos
 
         return await ticketRepository.GetQuery().AsNoTracking()
             .Where(ticket => ticket.AttendeeId == id)
+            .OrderByDescending(ticket => ticket.PurchasedAt)
+            .ThenByDescending(ticket => ticket.Id)
             .Select(ticket => new TicketDto
             {
                 Code = ticket.Code,
@@ -104,6 +108,6 @@ public class AttendeeService(IAttendeeRepository attendeeRepository, IOrderRepos
                 Price = ticket.Price,
                 IsCheckedIn = ticket.IsCheckedIn
             })
-            .ToListAsync();
+            .ToPagedResponseAsync(pageRequest);
     }
 }

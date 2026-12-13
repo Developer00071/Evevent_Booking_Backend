@@ -16,11 +16,14 @@ Requirements: .NET 10 SDK, PostgreSQL 14+, `dotnet-ef` tool (`dotnet tool instal
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=EventBooking;Username=postgres;Password=<your-password>" --project WebApi
 dotnet user-secrets set "Jwt:Key" "<random-string-at-least-32-characters>" --project WebApi
 
-# 2. Database
-dotnet ef database update --project Infrastructure --startup-project WebApi
-
-# 3. Run
+# 2. Run — in Development pending migrations and demo data are applied automatically
 dotnet run --project WebApi
+```
+
+To apply migrations manually instead:
+
+```bash
+dotnet ef database update --project Infrastructure --startup-project WebApi
 ```
 
 Swagger UI: `http://localhost:5147/swagger`
@@ -39,6 +42,7 @@ All configuration keys with placeholder values are listed in
 | `Smtp` | `Username`, `Password` | yes |
 | `Smtp` | `Host`, `Port`, `UseSsl`, `From`, `FromName` | no |
 | `Cors` | `AllowedOrigins` (array of frontend URLs) | no |
+| `Database` | `MigrateOnStartup`, `SeedDemoData` (`true` in Development) | no |
 
 Settings are bound to strongly typed classes (`JwtOptions`, `SmtpOptions`, `CorsOptions`) and
 validated on startup (`ValidateDataAnnotations().ValidateOnStart()`).
@@ -79,3 +83,30 @@ Smtp__Password="..."
 Smtp__From="no-reply@example.com"
 Cors__AllowedOrigins__0="https://app.example.com"
 ```
+
+## Database
+
+PostgreSQL via EF Core (Fluent API configurations in `Infrastructure/Configurations`).
+
+- **Constraints in the database, not only in code:** unique emails, unique ticket code, one review per attendee
+  per event, unique ticket type name per event, check constraints for prices, capacity, rating (1–5),
+  `SoldCount <= Quantity` and `EndDate > StartDate`.
+- **Delete behavior:** ticket types, tickets and reviews belong to their parent (cascade); venues, organizers,
+  attendees and ticket types with sales are protected (restrict). Events use soft delete with matching
+  global query filters and cannot be deleted while they have active orders.
+- **Concurrency:** ticket purchases run in a SERIALIZABLE transaction with automatic retries
+  (EF Core execution strategy); orders, ticket types and tickets have an optimistic concurrency token
+  (PostgreSQL `xmin`), so "pay" and "expire" cannot overwrite each other.
+- **Dates:** all `DateTime` values are stored as UTC (`timestamp with time zone`).
+- **Lists are paginated:** `?page=1&pageSize=20` (max 100). Response shape:
+
+```json
+{ "items": [], "page": 1, "pageSize": 20, "totalCount": 0, "totalPages": 0, "hasPreviousPage": false, "hasNextPage": false }
+```
+
+### Demo data
+
+When `Database:SeedDemoData` is `true` and the database is empty, the API seeds 4 venues, 3 organizers,
+8 events (published, draft, cancelled and one past event with check-ins and reviews), 5 attendees
+(`alice@example.com`, `bob@example.com`, `carol@example.com`, `dave@example.com`, `eve@example.com`)
+and 6 paid orders. Event dates are relative to the current date, so upcoming events are always in the future.

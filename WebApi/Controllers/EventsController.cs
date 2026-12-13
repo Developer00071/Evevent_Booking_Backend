@@ -1,3 +1,4 @@
+using Application.Common;
 using Application.DTOs;
 using Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
@@ -10,6 +11,7 @@ public class EventsController(IEventService eventService) : ControllerBase
 {
     [HttpGet]
     public async Task<IResult> GetEvents(
+        [FromQuery] PageRequest pageRequest,
         [FromQuery] string? city,
         [FromQuery] int? categoryId,
         [FromQuery] DateTime? dateFrom,
@@ -19,7 +21,7 @@ public class EventsController(IEventService eventService) : ControllerBase
         [FromQuery] string sortBy = "date",
         [FromQuery] string sortDir = "asc")
     {
-        return Results.Ok(await eventService.GetEvents(city, categoryId, dateFrom, dateTo, maxPrice, search, sortBy, sortDir));
+        return Results.Ok(await eventService.GetEvents(city, categoryId, dateFrom, dateTo, maxPrice, search, sortBy, sortDir, pageRequest));
     }
 
     [HttpGet("{id:int}")]
@@ -71,9 +73,9 @@ public class EventsController(IEventService eventService) : ControllerBase
     }
 
     [HttpGet("{id:int}/reviews")]
-    public async Task<IResult> GetReviews(int id)
+    public async Task<IResult> GetReviews(int id, [FromQuery] PageRequest pageRequest)
     {
-        return Results.Ok(await eventService.GetReviews(id));
+        return Results.Ok(await eventService.GetReviews(id, pageRequest));
     }
 
     [HttpPost("{id:int}/reviews")]

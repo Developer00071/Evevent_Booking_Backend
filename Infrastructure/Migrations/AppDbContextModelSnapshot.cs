@@ -164,7 +164,8 @@ namespace Infrastructure.Migrations
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -210,17 +211,29 @@ namespace Infrastructure.Migrations
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<decimal>("TotalAmount")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AttendeeId");
 
-                    b.ToTable("Orders");
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("Orders", t =>
+                        {
+                            t.HasCheckConstraint("CK_Orders_TotalAmount", "\"TotalAmount\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Domain.Entities.Organizer", b =>
@@ -246,6 +259,9 @@ namespace Infrastructure.Migrations
                         .HasColumnType("character varying(30)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ContactEmail")
+                        .IsUnique();
 
                     b.ToTable("Organizers");
                 });
@@ -281,7 +297,10 @@ namespace Infrastructure.Migrations
                     b.HasIndex("EventId", "AttendeeId")
                         .IsUnique();
 
-                    b.ToTable("Reviews");
+                    b.ToTable("Reviews", t =>
+                        {
+                            t.HasCheckConstraint("CK_Reviews_Rating", "\"Rating\" BETWEEN 1 AND 5");
+                        });
                 });
 
             modelBuilder.Entity("Domain.Entities.Ticket", b =>
@@ -316,6 +335,12 @@ namespace Infrastructure.Migrations
 
                     b.Property<int>("TicketTypeId")
                         .HasColumnType("integer");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.HasKey("Id");
 
@@ -357,12 +382,21 @@ namespace Infrastructure.Migrations
                     b.Property<int>("SoldCount")
                         .HasColumnType("integer");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("EventId");
+                    b.HasIndex("EventId", "Name")
+                        .IsUnique();
 
                     b.ToTable("TicketTypes", t =>
                         {
+                            t.HasCheckConstraint("CK_TicketTypes_Price", "\"Price\" >= 0");
+
                             t.HasCheckConstraint("CK_TicketTypes_Quantity", "\"Quantity\" >= 0");
 
                             t.HasCheckConstraint("CK_TicketTypes_SoldCount", "\"SoldCount\" <= \"Quantity\"");
@@ -399,7 +433,12 @@ namespace Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Venues");
+                    b.HasIndex("City");
+
+                    b.ToTable("Venues", t =>
+                        {
+                            t.HasCheckConstraint("CK_Venues_Capacity", "\"Capacity\" > 0");
+                        });
 
                     b.HasData(
                         new

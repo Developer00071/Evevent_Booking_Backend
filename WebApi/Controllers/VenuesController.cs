@@ -1,3 +1,4 @@
+using Application.Common;
 using Application.DTOs;
 using Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
@@ -16,9 +17,9 @@ public class VenuesController(IVenueService venueService) : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IResult> GetVenues()
+    public async Task<IResult> GetVenues([FromQuery] PageRequest pageRequest)
     {
-        return Results.Ok(await venueService.GetVenues());
+        return Results.Ok(await venueService.GetVenues(pageRequest));
     }
 
     [HttpDelete("{id:int}")]

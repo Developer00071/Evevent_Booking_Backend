@@ -1,3 +1,4 @@
+using Application.Common;
 using Application.DTOs;
 using Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
@@ -16,14 +17,14 @@ public class OrganizersController(IOrganizerService organizerService) : Controll
     }
 
     [HttpGet]
-    public async Task<IResult> GetOrganizers()
+    public async Task<IResult> GetOrganizers([FromQuery] PageRequest pageRequest)
     {
-        return Results.Ok(await organizerService.GetOrganizers());
+        return Results.Ok(await organizerService.GetOrganizers(pageRequest));
     }
 
     [HttpGet("{id:int}/events")]
-    public async Task<IResult> GetOrganizerEvents(int id)
+    public async Task<IResult> GetOrganizerEvents(int id, [FromQuery] PageRequest pageRequest)
     {
-        return Results.Ok(await organizerService.GetOrganizerEvents(id));
+        return Results.Ok(await organizerService.GetOrganizerEvents(id, pageRequest));
     }
 }

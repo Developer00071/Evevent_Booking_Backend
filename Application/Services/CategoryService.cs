@@ -1,3 +1,4 @@
+using Application.Common;
 using System.Net;
 using Application;
 using Application.DTOs;
@@ -11,11 +12,12 @@ namespace Application.Services;
 
 public class CategoryService(ICategoryRepository categoryRepository) : ICategoryService
 {
-    public async Task<List<CategoryDto>> GetCategories()
+    public async Task<PagedResponse<CategoryDto>> GetCategories(PageRequest pageRequest)
     {
         return await categoryRepository.GetQuery().AsNoTracking()
             .OrderBy(category => category.Name)
+            .ThenBy(category => category.Id)
             .Select(category => new CategoryDto { Id = category.Id, Name = category.Name })
-            .ToListAsync();
+            .ToPagedResponseAsync(pageRequest);
     }
 }

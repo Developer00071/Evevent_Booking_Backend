@@ -1,3 +1,4 @@
+using Application.Common;
 using Application.DTOs;
 
 namespace Application.Interfaces;
@@ -5,6 +6,6 @@ namespace Application.Interfaces;
 public interface IOrganizerService
 {
     Task<OrganizerDto> AddOrganizer(OrganizerCreateDto dto);
-    Task<List<OrganizerDto>> GetOrganizers();
-    Task<List<EventDto>> GetOrganizerEvents(int id);
+    Task<PagedResponse<OrganizerDto>> GetOrganizers(PageRequest pageRequest);
+    Task<PagedResponse<EventDto>> GetOrganizerEvents(int id, PageRequest pageRequest);
 }

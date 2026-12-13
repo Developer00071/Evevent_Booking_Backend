@@ -16,10 +16,20 @@ public class OrderRepository(AppDbContext appDbContext) : IOrderRepository
     public void DeleteOrder(Order order) => appDbContext.Orders.Remove(order);
     public Task<int> SaveChangesAsync() => appDbContext.SaveChangesAsync();
 
+    /// <summary>
+    /// Runs <paramref name="action"/> in a SERIALIZABLE transaction inside the execution strategy.
+    /// On a transient failure (for example a serialization conflict between two concurrent purchases)
+    /// the whole unit of work is retried from scratch, so the action must load all data it needs itself.
+    /// </summary>
     public async Task InTransactionAsync(Func<Task> action)
     {
-        await using var transaction = await appDbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        await action();
-        await transaction.CommitAsync();
+        var strategy = appDbContext.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            appDbContext.ChangeTracker.Clear();
+            await using var transaction = await appDbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            await action();
+            await transaction.CommitAsync();
+        });
     }
 }

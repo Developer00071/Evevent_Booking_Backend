@@ -1,4 +1,3 @@
-using System.ComponentModel.DataAnnotations;
 using Domain.Enums;
 
 namespace Domain.Entities;
@@ -6,14 +5,8 @@ namespace Domain.Entities;
 public class Event
 {
     public int Id { get; set; }
-
-    [Required]
-    [MaxLength(100)]
     public string Title { get; set; } = null!;
-
-    [MaxLength(2000)]
     public string? Description { get; set; }
-
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
     public EventStatus Status { get; set; } = EventStatus.Draft;

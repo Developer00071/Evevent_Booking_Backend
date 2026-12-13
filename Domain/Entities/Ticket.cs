@@ -11,6 +11,10 @@ public class Ticket
     public DateTime PurchasedAt { get; set; }
     public bool IsCheckedIn { get; set; }
     public DateTime? CheckedInAt { get; set; }
+
+    /// <summary>Concurrency token (mapped to PostgreSQL xmin).</summary>
+    public uint Version { get; set; }
+
     public Order Order { get; set; } = null!;
     public TicketType TicketType { get; set; } = null!;
     public Attendee Attendee { get; set; } = null!;
