@@ -141,6 +141,25 @@ event details (1 min) and categories (1 h). Entries are invalidated by tags: cha
 and the catalog; creating, cancelling or expiring an order clears the details of that event (ticket availability).
 Without Redis the API works with the in-memory cache only.
 
+## Tests
+
+```bash
+dotnet test
+```
+
+| Project | What is tested | Tools |
+|---|---|---|
+| `tests/Application.UnitTests` | Business rules of the services with mocked repositories: ticket reservation and limits, payment window, order cancellation and expiration, login / lockout / refresh-token rotation and reuse detection, registration and password reset, event ownership and publishing, check-in window; validators (password policy, event dates, paging) | xUnit v3, NSubstitute, fake clock (`TimeProvider`) |
+| `tests/WebApi.IntegrationTests` | The real API in memory (`WebApplicationFactory`) against a real PostgreSQL: register → confirm email → login → protected endpoint, 401/403 by role, resource ownership, refresh-cookie rotation, validation and ProblemDetails, health check, security headers | xUnit v3, `Microsoft.AspNetCore.Mvc.Testing` |
+
+Integration tests create a **separate database** `eventbooking_tests_<guid>` for every run (migrations + demo seed)
+and drop it afterwards — your development database is never touched. The PostgreSQL server is taken from:
+
+1. the `EVENTBOOKING_TEST_DB` environment variable, e.g. `Host=localhost;Port=5432;Username=postgres;Password=...`, or
+2. the WebApi User Secrets (`ConnectionStrings:DefaultConnection`) — so locally it works with no extra setup.
+
+If no server is configured or reachable, the integration tests are **skipped** with the reason, unit tests still run.
+
 ## Email
 
 Transactional emails with responsive HTML templates (`Infrastructure/Email/Templates`, every value HTML-encoded)

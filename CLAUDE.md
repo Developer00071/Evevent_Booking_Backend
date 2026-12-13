@@ -14,6 +14,7 @@ Stack: .NET 10, ASP.NET Core Web API, EF Core 10 + PostgreSQL (Npgsql).
 - `Infrastructure/` — `AppDbContext`, Fluent API configurations, migrations, repositories (SQL projections), caching,
   security (password hasher, JWT), email, seeding.
 - `WebApi/` — controllers, exception handler, filters, auth setup, background services, `Program.cs`.
+- `tests/` — `Application.UnitTests` (xUnit v3 + NSubstitute) and `WebApi.IntegrationTests` (WebApplicationFactory + real PostgreSQL).
 
 ## Working rules
 
@@ -29,7 +30,7 @@ Stack: .NET 10, ASP.NET Core Web API, EF Core 10 + PostgreSQL (Npgsql).
 
 ```bash
 dotnet build
-dotnet test
+dotnet test                      # unit + integration (integration needs PostgreSQL, see README "Tests")
 dotnet run --project WebApi
 dotnet ef migrations add <Name> --project Infrastructure --startup-project WebApi
 dotnet ef database update --project Infrastructure --startup-project WebApi
