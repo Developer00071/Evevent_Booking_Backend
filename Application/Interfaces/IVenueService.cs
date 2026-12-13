@@ -2,7 +2,7 @@ using Application.DTOs;
 
 namespace Application.Interfaces;
 
-public interface IVenueServer
+public interface IVenueService
 {
     Task<VenueDto> AddVenue(VenueCreateDto dto);
     Task<List<VenueDto>> GetVenues();

@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Application.Services;
 
-public class ReportService(IEventRepository eventRepository, ITicketRepository ticketRepository, ITicketTypeRepository ticketTypeRepository) : IReportServer
+public class ReportService(IEventRepository eventRepository, ITicketRepository ticketRepository, ITicketTypeRepository ticketTypeRepository) : IReportService
 {
     public async Task<List<TicketTypeSalesDto>> GetEventSales(int id)
     {

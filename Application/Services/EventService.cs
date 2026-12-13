@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Application.Services;
 
-public class EventService(IEventRepository eventRepository, IVenueRepository venueRepository, IOrganizerRepository organizerRepository, ICategoryRepository categoryRepository, ITicketTypeRepository ticketTypeRepository, IReviewRepository reviewRepository, ITicketRepository ticketRepository, IAttendeeRepository attendeeRepository, IOrderRepository orderRepository) : IEventServer
+public class EventService(IEventRepository eventRepository, IVenueRepository venueRepository, IOrganizerRepository organizerRepository, ICategoryRepository categoryRepository, ITicketTypeRepository ticketTypeRepository, IReviewRepository reviewRepository, ITicketRepository ticketRepository, IAttendeeRepository attendeeRepository, IOrderRepository orderRepository) : IEventService
 {
     public async Task<List<EventDto>> GetEvents(
         string? city, int? categoryId, DateTime? dateFrom, DateTime? dateTo, decimal? maxPrice,

@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Application.Services;
 
-public class VenueService(IVenueRepository venueRepository, IEventRepository eventRepository) : IVenueServer
+public class VenueService(IVenueRepository venueRepository, IEventRepository eventRepository) : IVenueService
 {
     public async Task<VenueDto> AddVenue(VenueCreateDto dto)
     {

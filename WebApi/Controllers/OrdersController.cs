@@ -6,32 +6,32 @@ namespace WebApi.Controllers;
 
 [ApiController]
 [Route("orders")]
-public class OrdersController(IOrderServer eventBookingServer) : ControllerBase
+public class OrdersController(IOrderService orderService) : ControllerBase
 {
     [HttpPost]
     public async Task<IResult> AddOrder(CreateOrderDto dto)
     {
-        var order = await eventBookingServer.AddOrder(dto);
+        var order = await orderService.AddOrder(dto);
         return Results.Created($"/orders/{order.Id}", order);
     }
 
     [HttpGet("{id:int}")]
     public async Task<IResult> GetOrder(int id)
     {
-        return Results.Ok(await eventBookingServer.GetOrder(id));
+        return Results.Ok(await orderService.GetOrder(id));
     }
 
     [HttpPost("{id:int}/pay")]
     public async Task<IResult> PayOrder(int id)
     {
-        await eventBookingServer.PayOrder(id);
+        await orderService.PayOrder(id);
         return Results.NoContent();
     }
 
     [HttpPost("{id:int}/cancel")]
     public async Task<IResult> CancelOrder(int id)
     {
-        await eventBookingServer.CancelOrder(id);
+        await orderService.CancelOrder(id);
         return Results.NoContent();
     }
 }

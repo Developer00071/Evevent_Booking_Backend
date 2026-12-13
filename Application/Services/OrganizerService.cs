@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Application.Services;
 
-public class OrganizerService(IOrganizerRepository organizerRepository, IEventRepository eventRepository) : IOrganizerServer
+public class OrganizerService(IOrganizerRepository organizerRepository, IEventRepository eventRepository) : IOrganizerService
 {
     public async Task<OrganizerDto> AddOrganizer(OrganizerCreateDto dto)
     {

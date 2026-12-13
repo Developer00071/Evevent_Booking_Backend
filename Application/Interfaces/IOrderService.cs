@@ -2,7 +2,7 @@ using Application.DTOs;
 
 namespace Application.Interfaces;
 
-public interface IOrderServer
+public interface IOrderService
 {
     Task<OrderDto> AddOrder(CreateOrderDto dto);
     Task<OrderDto> GetOrder(int id);

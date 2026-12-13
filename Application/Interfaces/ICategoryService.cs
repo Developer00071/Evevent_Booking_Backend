@@ -2,7 +2,7 @@ using Application.DTOs;
 
 namespace Application.Interfaces;
 
-public interface ICategoryServer
+public interface ICategoryService
 {
     Task<List<CategoryDto>> GetCategories();
 }

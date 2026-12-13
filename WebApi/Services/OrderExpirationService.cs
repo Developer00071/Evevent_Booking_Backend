@@ -15,10 +15,10 @@ public class OrderExpirationService(
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
             using var scope = serviceScopeFactory.CreateScope();
-            var eventBookingServer = scope.ServiceProvider.GetRequiredService<IOrderServer>();
+            var orderService = scope.ServiceProvider.GetRequiredService<IOrderService>();
             try
             {
-                await eventBookingServer.ExpireOrders();
+                await orderService.ExpireOrders();
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {

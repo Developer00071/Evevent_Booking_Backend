@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Application.Services;
 
-public class OrderService(IOrderRepository orderRepository, IAttendeeRepository attendeeRepository, ITicketTypeRepository ticketTypeRepository, ITicketRepository ticketRepository) : IOrderServer
+public class OrderService(IOrderRepository orderRepository, IAttendeeRepository attendeeRepository, ITicketTypeRepository ticketTypeRepository, ITicketRepository ticketRepository) : IOrderService
 {
     public async Task<OrderDto> AddOrder(CreateOrderDto dto)
     {

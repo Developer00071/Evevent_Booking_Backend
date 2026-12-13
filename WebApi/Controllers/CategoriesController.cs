@@ -6,11 +6,11 @@ namespace WebApi.Controllers;
 
 [ApiController]
 [Route("categories")]
-public class CategoriesController(ICategoryServer eventBookingServer) : ControllerBase
+public class CategoriesController(ICategoryService categoryService) : ControllerBase
 {
     [HttpGet]
     public async Task<IResult> GetCategories()
     {
-        return Results.Ok(await eventBookingServer.GetCategories());
+        return Results.Ok(await categoryService.GetCategories());
     }
 }

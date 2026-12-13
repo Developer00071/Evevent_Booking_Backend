@@ -2,7 +2,7 @@ using Application.DTOs;
 
 namespace Application.Interfaces;
 
-public interface IAttendeeServer
+public interface IAttendeeService
 {
     Task<AttendeeDto> AddAttendee(AttendeeCreateDto dto);
     Task<List<AttendeeDto>> GetAttendees();

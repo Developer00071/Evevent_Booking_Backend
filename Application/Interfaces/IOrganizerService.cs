@@ -2,7 +2,7 @@ using Application.DTOs;
 
 namespace Application.Interfaces;
 
-public interface IOrganizerServer
+public interface IOrganizerService
 {
     Task<OrganizerDto> AddOrganizer(OrganizerCreateDto dto);
     Task<List<OrganizerDto>> GetOrganizers();

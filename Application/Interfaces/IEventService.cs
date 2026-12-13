@@ -2,7 +2,7 @@ using Application.DTOs;
 
 namespace Application.Interfaces;
 
-public interface IEventServer
+public interface IEventService
 {
     Task<List<EventDto>> GetEvents(string? city, int? categoryId, DateTime? dateFrom, DateTime? dateTo, decimal? maxPrice, string? search, string sortBy, string sortDir);
     Task<EventDetailsDto> GetEvent(int id);

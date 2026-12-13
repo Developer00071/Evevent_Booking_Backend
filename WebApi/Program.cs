@@ -27,14 +27,14 @@ builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 builder.Services.AddScoped<ITicketRepository, TicketRepository>();
 builder.Services.AddScoped<IReviewRepository, ReviewRepository>();
 
-builder.Services.AddScoped<IVenueServer, VenueService>();
-builder.Services.AddScoped<IOrganizerServer, OrganizerService>();
-builder.Services.AddScoped<ICategoryServer, CategoryService>();
-builder.Services.AddScoped<IAttendeeServer, AttendeeService>();
-builder.Services.AddScoped<IEventServer, EventService>();
-builder.Services.AddScoped<IOrderServer, OrderService>();
-builder.Services.AddScoped<ITicketServer, TicketService>();
-builder.Services.AddScoped<IReportServer, ReportService>();
+builder.Services.AddScoped<IVenueService, VenueService>();
+builder.Services.AddScoped<IOrganizerService, OrganizerService>();
+builder.Services.AddScoped<ICategoryService, CategoryService>();
+builder.Services.AddScoped<IAttendeeService, AttendeeService>();
+builder.Services.AddScoped<IEventService, EventService>();
+builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<ITicketService, TicketService>();
+builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddHostedService<OrderExpirationService>();
 
 var app = builder.Build();

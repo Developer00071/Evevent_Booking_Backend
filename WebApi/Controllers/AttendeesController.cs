@@ -6,37 +6,37 @@ namespace WebApi.Controllers;
 
 [ApiController]
 [Route("attendees")]
-public class AttendeesController(IAttendeeServer eventBookingServer) : ControllerBase
+public class AttendeesController(IAttendeeService attendeeService) : ControllerBase
 {
     [HttpPost]
     public async Task<IResult> AddAttendee(AttendeeCreateDto dto)
     {
-        var attendee = await eventBookingServer.AddAttendee(dto);
+        var attendee = await attendeeService.AddAttendee(dto);
         return Results.Created("/attendees", attendee);
     }
 
     [HttpGet]
     public async Task<IResult> GetAttendees()
     {
-        return Results.Ok(await eventBookingServer.GetAttendees());
+        return Results.Ok(await attendeeService.GetAttendees());
     }
 
     [HttpPut("{id:int}/profile")]
     public async Task<IResult> UpdateProfile(int id, AttendeeProfileDto dto)
     {
-        await eventBookingServer.UpdateAttendeeProfile(id, dto);
+        await attendeeService.UpdateAttendeeProfile(id, dto);
         return Results.NoContent();
     }
 
     [HttpGet("{id:int}/orders")]
     public async Task<IResult> GetOrders(int id)
     {
-        return Results.Ok(await eventBookingServer.GetAttendeeOrders(id));
+        return Results.Ok(await attendeeService.GetAttendeeOrders(id));
     }
 
     [HttpGet("{id:int}/tickets")]
     public async Task<IResult> GetTickets(int id)
     {
-        return Results.Ok(await eventBookingServer.GetAttendeeTickets(id));
+        return Results.Ok(await attendeeService.GetAttendeeTickets(id));
     }
 }

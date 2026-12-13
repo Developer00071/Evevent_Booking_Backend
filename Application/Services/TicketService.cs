@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Application.Services;
 
-public class TicketService(ITicketRepository ticketRepository) : ITicketServer
+public class TicketService(ITicketRepository ticketRepository) : ITicketService
 {
     public async Task<TicketDto> GetTicket(Guid code)
     {

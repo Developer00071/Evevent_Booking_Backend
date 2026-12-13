@@ -6,7 +6,7 @@ namespace WebApi.Controllers;
 
 [ApiController]
 [Route("events")]
-public class EventsController(IEventServer eventBookingServer) : ControllerBase
+public class EventsController(IEventService eventService) : ControllerBase
 {
     [HttpGet]
     public async Task<IResult> GetEvents(
@@ -19,67 +19,67 @@ public class EventsController(IEventServer eventBookingServer) : ControllerBase
         [FromQuery] string sortBy = "date",
         [FromQuery] string sortDir = "asc")
     {
-        return Results.Ok(await eventBookingServer.GetEvents(city, categoryId, dateFrom, dateTo, maxPrice, search, sortBy, sortDir));
+        return Results.Ok(await eventService.GetEvents(city, categoryId, dateFrom, dateTo, maxPrice, search, sortBy, sortDir));
     }
 
     [HttpGet("{id:int}")]
     public async Task<IResult> GetEvent(int id)
     {
-        return Results.Ok(await eventBookingServer.GetEvent(id));
+        return Results.Ok(await eventService.GetEvent(id));
     }
 
     [HttpPost]
     public async Task<IResult> AddEvent(EventCreateDto dto)
     {
-        var eventDto = await eventBookingServer.AddEvent(dto);
+        var eventDto = await eventService.AddEvent(dto);
         return Results.Created($"/events/{eventDto.Id}", eventDto);
     }
 
     [HttpPut("{id:int}")]
     public async Task<IResult> UpdateEvent(int id, EventUpdateDto dto)
     {
-        await eventBookingServer.UpdateEvent(id, dto);
+        await eventService.UpdateEvent(id, dto);
         return Results.NoContent();
     }
 
     [HttpPost("{id:int}/publish")]
     public async Task<IResult> PublishEvent(int id)
     {
-        await eventBookingServer.PublishEvent(id);
+        await eventService.PublishEvent(id);
         return Results.NoContent();
     }
 
     [HttpPost("{id:int}/cancel")]
     public async Task<IResult> CancelEvent(int id)
     {
-        await eventBookingServer.CancelEvent(id);
+        await eventService.CancelEvent(id);
         return Results.NoContent();
     }
 
     [HttpDelete("{id:int}")]
     public async Task<IResult> DeleteEvent(int id)
     {
-        await eventBookingServer.DeleteEvent(id);
+        await eventService.DeleteEvent(id);
         return Results.NoContent();
     }
 
     [HttpPost("{id:int}/ticket-types")]
     public async Task<IResult> AddTicketType(int id, TicketTypeCreateDto dto)
     {
-        var ticketType = await eventBookingServer.AddTicketType(id, dto);
+        var ticketType = await eventService.AddTicketType(id, dto);
         return Results.Json(ticketType, statusCode: StatusCodes.Status201Created);
     }
 
     [HttpGet("{id:int}/reviews")]
     public async Task<IResult> GetReviews(int id)
     {
-        return Results.Ok(await eventBookingServer.GetReviews(id));
+        return Results.Ok(await eventService.GetReviews(id));
     }
 
     [HttpPost("{id:int}/reviews")]
     public async Task<IResult> AddReview(int id, ReviewCreateDto dto)
     {
-        var review = await eventBookingServer.AddReview(id, dto);
+        var review = await eventService.AddReview(id, dto);
         return Results.Json(review, statusCode: StatusCodes.Status201Created);
     }
 }

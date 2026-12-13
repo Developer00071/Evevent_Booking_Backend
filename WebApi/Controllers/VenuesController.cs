@@ -6,25 +6,25 @@ namespace WebApi.Controllers;
 
 [ApiController]
 [Route("venues")]
-public class VenuesController(IVenueServer eventBookingServer) : ControllerBase
+public class VenuesController(IVenueService venueService) : ControllerBase
 {
     [HttpPost]
     public async Task<IResult> AddVenue(VenueCreateDto dto)
     {
-        var venue = await eventBookingServer.AddVenue(dto);
+        var venue = await venueService.AddVenue(dto);
         return Results.Created("/venues", venue);
     }
 
     [HttpGet]
     public async Task<IResult> GetVenues()
     {
-        return Results.Ok(await eventBookingServer.GetVenues());
+        return Results.Ok(await venueService.GetVenues());
     }
 
     [HttpDelete("{id:int}")]
     public async Task<IResult> DeleteVenue(int id)
     {
-        await eventBookingServer.DeleteVenue(id);
+        await venueService.DeleteVenue(id);
         return Results.NoContent();
     }
 }

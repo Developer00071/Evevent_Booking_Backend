@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Application.Services;
 
-public class AttendeeService(IAttendeeRepository attendeeRepository, IOrderRepository orderRepository, ITicketRepository ticketRepository) : IAttendeeServer
+public class AttendeeService(IAttendeeRepository attendeeRepository, IOrderRepository orderRepository, ITicketRepository ticketRepository) : IAttendeeService
 {
     public async Task<AttendeeDto> AddAttendee(AttendeeCreateDto dto)
     {

@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Application.Services;
 
-public class CategoryService(ICategoryRepository categoryRepository) : ICategoryServer
+public class CategoryService(ICategoryRepository categoryRepository) : ICategoryService
 {
     public async Task<List<CategoryDto>> GetCategories()
     {
