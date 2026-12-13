@@ -16,7 +16,8 @@ public class CreateEventDto
 
     public int VenueId { get; set; }
 
-    public int OrganizerId { get; set; }
+    /// <summary>Required for admins. Organizers always create events for their own company, so the value is ignored.</summary>
+    public int? OrganizerId { get; set; }
 
     public List<int> CategoryIds { get; set; } = [];
 }

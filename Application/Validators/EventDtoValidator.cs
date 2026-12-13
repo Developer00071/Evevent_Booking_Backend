@@ -17,7 +17,7 @@ public abstract class EventDtoValidator<T> : AbstractValidator<T> where T : Crea
             .GreaterThan(dto => dto.StartDate)
             .WithMessage("EndDate must be later than StartDate.");
         RuleFor(dto => dto.VenueId).GreaterThan(0);
-        RuleFor(dto => dto.OrganizerId).GreaterThan(0);
+        RuleFor(dto => dto.OrganizerId).GreaterThan(0).When(dto => dto.OrganizerId.HasValue);
         RuleFor(dto => dto.CategoryIds).NotEmpty().WithMessage("At least one category is required.");
         RuleForEach(dto => dto.CategoryIds).GreaterThan(0);
     }

@@ -1,4 +1,5 @@
 using Application.Abstractions.Persistence;
+using Application.Abstractions.Security;
 using Application.Common;
 using Application.DTOs;
 using Application.Exceptions;
@@ -11,7 +12,8 @@ namespace Application.Services;
 public class OrganizerService(
     IOrganizerRepository organizerRepository,
     IEventRepository eventRepository,
-    IUnitOfWork unitOfWork) : IOrganizerService
+    IUnitOfWork unitOfWork,
+    ICurrentUser currentUser) : IOrganizerService
 {
     public async Task<OrganizerDto> CreateAsync(CreateOrganizerDto dto, CancellationToken cancellationToken = default)
     {
@@ -42,6 +44,8 @@ public class OrganizerService(
             throw NotFoundException.For("Organizer");
         }
 
-        return await eventRepository.GetByOrganizerPagedAsync(organizerId, pageRequest, cancellationToken);
+        // Other users see only published events; the organizer and admins also see drafts and cancelled ones.
+        var publishedOnly = !currentUser.CanManageEvent(organizerId);
+        return await eventRepository.GetByOrganizerPagedAsync(organizerId, publishedOnly, pageRequest, cancellationToken);
     }
 }

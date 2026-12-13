@@ -62,9 +62,11 @@ public class EventRepository(AppDbContext dbContext) : IEventRepository
             .ToPagedResponseAsync(parameters, cancellationToken);
     }
 
-    public Task<PagedResponse<EventDto>> GetByOrganizerPagedAsync(int organizerId, PageRequest pageRequest, CancellationToken cancellationToken) =>
+    public Task<PagedResponse<EventDto>> GetByOrganizerPagedAsync(
+        int organizerId, bool publishedOnly, PageRequest pageRequest, CancellationToken cancellationToken) =>
         dbContext.Events.AsNoTracking()
             .Where(eventEntity => eventEntity.OrganizerId == organizerId)
+            .Where(eventEntity => !publishedOnly || eventEntity.Status == EventStatus.Published)
             .OrderBy(eventEntity => eventEntity.StartDate).ThenBy(eventEntity => eventEntity.Id)
             .Select(Projections.EventSummary)
             .ToPagedResponseAsync(pageRequest, cancellationToken);

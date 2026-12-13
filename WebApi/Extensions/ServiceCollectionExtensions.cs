@@ -2,10 +2,12 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json.Serialization;
 using Application.Options;
+using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 using WebApi.Errors;
 using WebApi.Filters;
 using WebApi.Options;
+using WebApi.Swagger;
 
 namespace WebApi.Extensions;
 
@@ -26,6 +28,15 @@ public static class ServiceCollectionExtensions
             .Bind(configuration.GetSection(CorsOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddOptions<AuthOptions>()
+            .Bind(configuration.GetSection(AuthOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        // Application and Infrastructure services take the plain settings objects (no dependency on IOptions).
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<JwtOptions>>().Value);
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<AuthOptions>>().Value);
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<SmtpOptions>>().Value);
         return services;
     }
 
@@ -46,7 +57,8 @@ public static class ServiceCollectionExtensions
         services.AddCors(options => options.AddPolicy(CorsOptions.PolicyName, policy => policy
             .WithOrigins(allowedOrigins)
             .AllowAnyHeader()
-            .AllowAnyMethod()));
+            .AllowAnyMethod()
+            .AllowCredentials())); // the refresh-token cookie is sent cross-origin only to these origins
 
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen(options =>
@@ -76,10 +88,7 @@ public static class ServiceCollectionExtensions
                 In = ParameterLocation.Header,
                 Description = "Paste the access token returned by the login endpoint (without the \"Bearer \" prefix)."
             });
-            options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
-            {
-                [new OpenApiSecuritySchemeReference("Bearer", document)] = []
-            });
+            options.OperationFilter<AuthorizeOperationFilter>();
         });
 
         return services;

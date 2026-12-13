@@ -1,6 +1,7 @@
 using Application.Common;
 using Application.DTOs;
 using Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace WebApi.Controllers;
@@ -15,6 +16,7 @@ public class CategoriesController(ICategoryService categoryService) : Controller
     [HttpGet]
     [ProducesResponseType<Response<PagedResponse<CategoryDto>>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [AllowAnonymous]
     public async Task<ActionResult<Response<PagedResponse<CategoryDto>>>> GetCategories(
         [FromQuery] PageRequest pageRequest, CancellationToken cancellationToken)
     {

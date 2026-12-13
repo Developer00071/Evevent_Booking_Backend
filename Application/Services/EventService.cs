@@ -1,5 +1,6 @@
 using Application.Abstractions.Caching;
 using Application.Abstractions.Persistence;
+using Application.Abstractions.Security;
 using Application.Common;
 using Application.DTOs;
 using Application.Exceptions;
@@ -22,6 +23,7 @@ public class EventService(
     IOrderRepository orderRepository,
     IUnitOfWork unitOfWork,
     ICacheService cache,
+    ICurrentUser currentUser,
     TimeProvider timeProvider) : IEventService
 {
     private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
@@ -34,18 +36,29 @@ public class EventService(
             [CacheKeys.EventCatalogTag],
             cancellationToken);
 
-    public Task<EventDetailsDto> GetDetailsAsync(int id, CancellationToken cancellationToken = default) =>
+    public async Task<EventDetailsDto> GetDetailsAsync(int id, CancellationToken cancellationToken = default)
+    {
         // A missing event throws inside the factory, so "not found" is never cached.
-        cache.GetOrCreateAsync(
+        var details = await cache.GetOrCreateAsync(
             CacheKeys.EventDetails(id),
             async ct => await eventRepository.GetDetailsAsync(id, ct) ?? throw NotFoundException.For("Event"),
             CacheKeys.EventDetailsExpiration,
             [CacheKeys.EventTag(id)],
             cancellationToken);
 
+        // Drafts are visible only to their organizer and admins.
+        if (details.Status == EventStatus.Draft && !currentUser.CanManageEvent(details.OrganizerId))
+        {
+            throw NotFoundException.For("Event");
+        }
+
+        return details;
+    }
+
     public async Task<EventDto> CreateAsync(CreateEventDto dto, CancellationToken cancellationToken = default)
     {
-        var categories = await LoadReferencesAsync(dto, cancellationToken);
+        var organizerId = ResolveOrganizerId(dto);
+        var categories = await LoadReferencesAsync(dto, organizerId, cancellationToken);
         var eventEntity = new Event
         {
             Title = dto.Title.Trim(),
@@ -53,7 +66,7 @@ public class EventService(
             StartDate = dto.StartDate,
             EndDate = dto.EndDate,
             VenueId = dto.VenueId,
-            OrganizerId = dto.OrganizerId,
+            OrganizerId = organizerId,
             Status = EventStatus.Draft,
             Categories = categories
         };
@@ -68,18 +81,20 @@ public class EventService(
     {
         var eventEntity = await eventRepository.GetWithCategoriesAsync(id, cancellationToken)
             ?? throw NotFoundException.For("Event");
+        currentUser.EnsureCanManageEvent(eventEntity.OrganizerId);
         if (eventEntity.Status != EventStatus.Draft)
         {
             throw new ConflictException("Only draft events can be edited.");
         }
 
-        var categories = await LoadReferencesAsync(dto, cancellationToken);
+        var organizerId = currentUser.IsAdmin ? dto.OrganizerId ?? eventEntity.OrganizerId : eventEntity.OrganizerId;
+        var categories = await LoadReferencesAsync(dto, organizerId, cancellationToken);
         eventEntity.Title = dto.Title.Trim();
         eventEntity.Description = dto.Description?.Trim();
         eventEntity.StartDate = dto.StartDate;
         eventEntity.EndDate = dto.EndDate;
         eventEntity.VenueId = dto.VenueId;
-        eventEntity.OrganizerId = dto.OrganizerId;
+        eventEntity.OrganizerId = organizerId;
         eventEntity.Categories = categories;
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await cache.RemoveByTagAsync(CacheKeys.EventTag(id), cancellationToken);
@@ -89,6 +104,7 @@ public class EventService(
     {
         var eventEntity = await eventRepository.GetWithTicketTypesAsync(id, cancellationToken)
             ?? throw NotFoundException.For("Event");
+        currentUser.EnsureCanManageEvent(eventEntity.OrganizerId);
         if (eventEntity.Status != EventStatus.Draft || eventEntity.TicketTypes.Count == 0)
         {
             throw new ConflictException("Only a draft event with ticket types can be published.");
@@ -109,6 +125,7 @@ public class EventService(
         {
             var eventEntity = await eventRepository.GetByIdAsync(id, ct)
                 ?? throw NotFoundException.For("Event");
+            currentUser.EnsureCanManageEvent(eventEntity.OrganizerId);
             if (eventEntity.Status == EventStatus.Cancelled)
             {
                 throw new ConflictException("Event is already cancelled.");
@@ -135,6 +152,7 @@ public class EventService(
     {
         var eventEntity = await eventRepository.GetByIdAsync(id, cancellationToken)
             ?? throw NotFoundException.For("Event");
+        currentUser.EnsureCanManageEvent(eventEntity.OrganizerId);
         if (await eventRepository.HasActiveOrdersAsync(id, cancellationToken))
         {
             throw new ConflictException("Event has active orders. Cancel the event instead of deleting it.");
@@ -149,6 +167,7 @@ public class EventService(
     {
         var eventEntity = await eventRepository.GetByIdAsync(eventId, cancellationToken)
             ?? throw NotFoundException.For("Event");
+        currentUser.EnsureCanManageEvent(eventEntity.OrganizerId);
         if (eventEntity.Status == EventStatus.Cancelled)
         {
             throw new ConflictException("Ticket types cannot be added to a cancelled event.");
@@ -187,7 +206,7 @@ public class EventService(
     {
         var eventEntity = await eventRepository.GetByIdAsync(eventId, cancellationToken)
             ?? throw NotFoundException.For("Event");
-        var attendee = await attendeeRepository.GetByIdAsync(dto.AttendeeId, cancellationToken)
+        var attendee = await attendeeRepository.GetByIdAsync(currentUser.RequireAttendeeId(), cancellationToken)
             ?? throw NotFoundException.For("Attendee");
         if (eventEntity.EndDate >= UtcNow)
         {
@@ -216,13 +235,24 @@ public class EventService(
         return review.ToDto(attendee.FullName);
     }
 
-    private async Task<List<Category>> LoadReferencesAsync(CreateEventDto dto, CancellationToken cancellationToken)
+    /// <summary>Organizers create events for their own company; admins must choose the organizer.</summary>
+    private int ResolveOrganizerId(CreateEventDto dto)
+    {
+        if (currentUser.IsAdmin)
+        {
+            return dto.OrganizerId ?? throw new BadRequestException("OrganizerId is required.");
+        }
+
+        return currentUser.OrganizerId ?? throw new ForbiddenException("Only organizers and admins can create events.");
+    }
+
+    private async Task<List<Category>> LoadReferencesAsync(CreateEventDto dto, int organizerId, CancellationToken cancellationToken)
     {
         if (!await venueRepository.ExistsAsync(dto.VenueId, cancellationToken))
         {
             throw new BadRequestException("Venue does not exist.");
         }
-        if (!await organizerRepository.ExistsAsync(dto.OrganizerId, cancellationToken))
+        if (!await organizerRepository.ExistsAsync(organizerId, cancellationToken))
         {
             throw new BadRequestException("Organizer does not exist.");
         }

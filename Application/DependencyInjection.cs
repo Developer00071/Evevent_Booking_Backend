@@ -19,6 +19,7 @@ public static class DependencyInjection
         services.AddScoped<IOrderService, OrderService>();
         services.AddScoped<ITicketService, TicketService>();
         services.AddScoped<IReportService, ReportService>();
+        services.AddScoped<IAuthService, AuthService>();
         // API error messages are always in English, independent of the server culture.
         ValidatorOptions.Global.LanguageManager.Culture = CultureInfo.GetCultureInfo("en");
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly, includeInternalTypes: true);

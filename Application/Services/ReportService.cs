@@ -1,19 +1,22 @@
 using Application.Abstractions.Persistence;
+using Application.Abstractions.Security;
+using Application.Common;
 using Application.DTOs;
 using Application.Exceptions;
 using Application.Interfaces;
 
 namespace Application.Services;
 
-public class ReportService(IReportRepository reportRepository, IEventRepository eventRepository) : IReportService
+public class ReportService(
+    IReportRepository reportRepository,
+    IEventRepository eventRepository,
+    ICurrentUser currentUser) : IReportService
 {
     public async Task<List<TicketTypeSalesDto>> GetEventSalesAsync(int eventId, CancellationToken cancellationToken = default)
     {
-        if (!await eventRepository.ExistsAsync(eventId, cancellationToken))
-        {
-            throw NotFoundException.For("Event");
-        }
-
+        var eventEntity = await eventRepository.GetByIdAsync(eventId, cancellationToken)
+            ?? throw NotFoundException.For("Event");
+        currentUser.EnsureCanManageEvent(eventEntity.OrganizerId);
         return await reportRepository.GetEventSalesAsync(eventId, cancellationToken);
     }
 

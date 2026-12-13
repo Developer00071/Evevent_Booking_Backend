@@ -1,5 +1,6 @@
 using Application.Abstractions.Caching;
 using Application.Abstractions.Persistence;
+using Application.Abstractions.Security;
 using Application.Common;
 using Application.DTOs;
 using Application.Exceptions;
@@ -16,12 +17,14 @@ public class OrderService(
     ITicketRepository ticketRepository,
     IUnitOfWork unitOfWork,
     ICacheService cache,
+    ICurrentUser currentUser,
     TimeProvider timeProvider) : IOrderService
 {
     private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
 
     public async Task<OrderDto> CreateAsync(CreateOrderDto dto, CancellationToken cancellationToken = default)
     {
+        var attendeeId = currentUser.RequireAttendeeId();
         var requested = dto.Items
             .GroupBy(item => item.TicketTypeId)
             .Select(group => new { TicketTypeId = group.Key, Quantity = group.Sum(item => item.Quantity) })
@@ -32,7 +35,7 @@ public class OrderService(
         // SERIALIZABLE + retry: two buyers can never take the same last tickets.
         await unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            if (!await attendeeRepository.ExistsAsync(dto.AttendeeId, ct))
+            if (!await attendeeRepository.ExistsAsync(attendeeId, ct))
             {
                 throw NotFoundException.For("Attendee");
             }
@@ -54,7 +57,7 @@ public class OrderService(
                 throw new ConflictException("Tickets can only be purchased for future published events.");
             }
 
-            var alreadyOwned = await ticketRepository.CountActiveAsync(dto.AttendeeId, eventEntity.Id, ct);
+            var alreadyOwned = await ticketRepository.CountActiveAsync(attendeeId, eventEntity.Id, ct);
             if (alreadyOwned + requested.Sum(item => item.Quantity) > BookingRules.MaxTicketsPerAttendeePerEvent)
             {
                 throw new ConflictException(
@@ -62,7 +65,7 @@ public class OrderService(
             }
 
             var now = UtcNow;
-            var order = new Order { AttendeeId = dto.AttendeeId, CreatedAt = now, Status = OrderStatus.Pending };
+            var order = new Order { AttendeeId = attendeeId, CreatedAt = now, Status = OrderStatus.Pending };
             foreach (var item in requested)
             {
                 var ticketType = ticketTypes.Single(type => type.Id == item.TicketTypeId);
@@ -78,7 +81,7 @@ public class OrderService(
                     order.Tickets.Add(new Ticket
                     {
                         TicketTypeId = ticketType.Id,
-                        AttendeeId = dto.AttendeeId,
+                        AttendeeId = attendeeId,
                         Code = Guid.NewGuid(),
                         Price = ticketType.Price,
                         PurchasedAt = now
@@ -96,13 +99,21 @@ public class OrderService(
         return await GetAsync(orderId, cancellationToken);
     }
 
-    public async Task<OrderDto> GetAsync(int id, CancellationToken cancellationToken = default) =>
-        await orderRepository.GetDtoAsync(id, cancellationToken) ?? throw NotFoundException.For("Order");
+    public async Task<OrderDto> GetAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var order = await orderRepository.GetDtoAsync(id, cancellationToken) ?? throw NotFoundException.For("Order");
+        currentUser.EnsureIsAttendeeOrAdmin(order.AttendeeId);
+        return order;
+    }
 
     public async Task PayAsync(int id, CancellationToken cancellationToken = default)
     {
         var order = await orderRepository.GetByIdAsync(id, cancellationToken)
             ?? throw NotFoundException.For("Order");
+        if (order.AttendeeId != currentUser.AttendeeId)
+        {
+            throw new ForbiddenException("Only the buyer can pay for the order.");
+        }
         if (order.Status != OrderStatus.Pending || order.CreatedAt <= UtcNow - BookingRules.ReservationTime)
         {
             throw new ConflictException("Only unexpired pending orders can be paid.");
@@ -121,6 +132,7 @@ public class OrderService(
         {
             var order = await orderRepository.GetWithTicketsAsync(id, ct)
                 ?? throw NotFoundException.For("Order");
+            currentUser.EnsureIsAttendeeOrAdmin(order.AttendeeId);
             if (order.Status != OrderStatus.Pending)
             {
                 throw new ConflictException("Only pending orders can be cancelled.");

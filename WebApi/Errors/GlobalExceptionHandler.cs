@@ -58,6 +58,8 @@ public sealed class GlobalExceptionHandler(
         NotFoundException => (StatusCodes.Status404NotFound, "Not Found", exception.Message),
         ConflictException => (StatusCodes.Status409Conflict, "Conflict", exception.Message),
         BadRequestException => (StatusCodes.Status400BadRequest, "Bad Request", exception.Message),
+        UnauthorizedException => (StatusCodes.Status401Unauthorized, "Unauthorized", exception.Message),
+        ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden", exception.Message),
 
         DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "Conflict",
             "The resource was modified by another request. Reload it and try again."),

@@ -11,12 +11,6 @@ namespace Infrastructure.Repositories;
 
 public class TicketRepository(AppDbContext dbContext) : ITicketRepository
 {
-    public Task<TicketDto?> GetDtoByCodeAsync(Guid code, CancellationToken cancellationToken) =>
-        dbContext.Tickets.AsNoTracking()
-            .Where(ticket => ticket.Code == code)
-            .Select(Projections.Ticket)
-            .FirstOrDefaultAsync(cancellationToken);
-
     public Task<PagedResponse<TicketDto>> GetByAttendeePagedAsync(int attendeeId, PageRequest pageRequest, CancellationToken cancellationToken) =>
         dbContext.Tickets.AsNoTracking()
             .Where(ticket => ticket.AttendeeId == attendeeId)

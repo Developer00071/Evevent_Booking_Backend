@@ -17,7 +17,8 @@ builder.Services
     .AddValidatedOptions(builder.Configuration)
     .AddApplication()
     .AddInfrastructure(builder.Configuration)
-    .AddApi(builder.Configuration);
+    .AddApi(builder.Configuration)
+    .AddApiSecurity(builder.Configuration);
 builder.Services.AddHostedService<OrderExpirationService>();
 
 var app = builder.Build();
@@ -28,6 +29,7 @@ await app.InitializeDatabaseAsync();
 app.UseSerilogRequestLogging();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseSecurityHeaders();
 
 if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
 {
@@ -42,8 +44,13 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseCors(CorsOptions.PolicyName);
+app.UseAuthentication();
+app.UseRateLimiter();
+app.UseAuthorization();
+
 app.MapControllers();
-app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthCheckResponseWriter.WriteAsync });
+app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthCheckResponseWriter.WriteAsync })
+    .AllowAnonymous();
 
 app.Run();
 

@@ -11,6 +11,7 @@ public class EventDetailsDto
     public DateTime EndDate { get; set; }
     public EventStatus Status { get; set; }
     public VenueDto Venue { get; set; } = null!;
+    public int OrganizerId { get; set; }
     public string OrganizerName { get; set; } = null!;
     public List<CategoryDto> Categories { get; set; } = [];
     public List<TicketTypeDto> TicketTypes { get; set; } = [];

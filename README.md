@@ -3,7 +3,7 @@
 REST API for event booking: venues, organizers, categories, events, ticket types,
 orders with a 15-minute reservation, tickets with check-in, reviews and sales reports.
 
-**Stack:** .NET 10 · ASP.NET Core Web API · EF Core 10 · PostgreSQL · Redis (HybridCache) · FluentValidation · Serilog · Swagger
+**Stack:** .NET 10 · ASP.NET Core Web API · EF Core 10 · PostgreSQL · JWT · Redis (HybridCache) · FluentValidation · Serilog · Swagger
 
 > The full README (architecture, DB schema, endpoints, Docker, security) is coming in later stages.
 
@@ -28,6 +28,20 @@ dotnet ef database update --project Infrastructure --startup-project WebApi
 
 Swagger UI: `http://localhost:5147/swagger` · Health: `http://localhost:5147/health`
 
+### Demo accounts (Development seed)
+
+All demo accounts use the password **`Demo123!`** (created only when `Database:SeedDemoData` is `true`).
+
+| Role | Email |
+|---|---|
+| Admin | `admin@eventbooking.local` |
+| Organizer (Skyline Events) | `contact@skyline-events.example` |
+| Organizer (TechWorld Conferences) | `hello@techworld.example` |
+| Organizer (Art & Soul Collective) | `info@artsoul.example` |
+| Attendee | `alice@example.com`, `bob@example.com`, `carol@example.com`, `dave@example.com`, `eve@example.com` |
+
+In Swagger: call `POST /api/auth/login`, copy `data.accessToken`, press **Authorize** and paste it.
+
 ## Configuration
 
 `WebApi/appsettings.json` is a template **without secrets** and is safe to commit.
@@ -44,6 +58,9 @@ All configuration keys with placeholder values are listed in
 | `Smtp` | `Host`, `Port`, `UseSsl`, `From`, `FromName` | no |
 | `Cors` | `AllowedOrigins` (array of frontend URLs) | no |
 | `Database` | `MigrateOnStartup`, `SeedDemoData` (`true` in Development) | no |
+| `Seed` | `AdminEmail`, `AdminPassword` — creates the first admin in production | yes (password) |
+| `Auth` | `FrontendBaseUrl` (links in emails), `RequireConfirmedEmail`, token lifetimes, lockout | no |
+| `RateLimiting` | `AuthPermitLimit` (requests per minute per IP on auth endpoints, default 10) | no |
 | `Swagger` | `Enabled` (always on in Development) | no |
 | `Serilog` | log levels and sinks | no |
 
@@ -86,6 +103,9 @@ Smtp__Password="..."
 Smtp__From="no-reply@example.com"
 ConnectionStrings__Redis="redis:6379"
 Cors__AllowedOrigins__0="https://app.example.com"
+Auth__FrontendBaseUrl="https://app.example.com"
+Seed__AdminEmail="admin@example.com"
+Seed__AdminPassword="..."   # used once to create the first admin
 ```
 
 ## Architecture
@@ -121,6 +141,32 @@ event details (1 min) and categories (1 h). Entries are invalidated by tags: cha
 and the catalog; creating, cancelling or expiring an order clears the details of that event (ticket availability).
 Without Redis the API works with the in-memory cache only.
 
+## Security
+
+| Area | Implementation |
+|---|---|
+| Authentication | JWT access token (15 min, HMAC-SHA256, issuer/audience/lifetime validated) in `Authorization: Bearer` |
+| Refresh tokens | Random 384-bit token in an **HttpOnly, Secure, SameSite=Strict** cookie limited to `/api/auth`; only the SHA-256 hash is stored; **rotated** on every refresh; reuse of a revoked token revokes all sessions of the user; revoked on logout, password change and reset |
+| Passwords | ASP.NET Core Identity `PasswordHasher` (PBKDF2-HMAC-SHA512, salted); policy: 8+ chars, upper, lower, digit, symbol; lockout for 15 min after 5 wrong attempts; same error for unknown email and wrong password |
+| Email confirmation / password reset | One-time tokens (hash stored), 24 h / 60 min lifetime, single use, a new link invalidates the previous one; "forgot password" never reveals whether an email exists |
+| Authorization | Secure by default (fallback policy requires a signed-in user, public endpoints are `[AllowAnonymous]`); roles **Admin / Organizer / Attendee** via `[Authorize(Roles = ...)]` |
+| Resource ownership | Attendees see and change only their own orders, tickets and profile; organizers manage only events of their own company (and see their drafts, sales and check-ins); admins can access everything; drafts are hidden from the public |
+| Rate limiting | Login, registration, confirmation and password endpoints: 10 requests/min per IP, `429` with `Retry-After` |
+| Transport & headers | HTTPS redirection + HSTS outside Development; CORS only for configured frontend origins; `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` |
+| Input | Only DTOs are bound (no mass assignment), FluentValidation on every input, EF Core parameterized queries (LIKE patterns escaped) |
+| Secrets & logs | No secrets in the repository (User Secrets / environment variables); passwords and tokens are never logged (email links are logged only in Development until SMTP is configured) |
+
+### Roles and endpoints
+
+| Endpoint group | Anonymous | Attendee | Organizer | Admin |
+|---|---|---|---|---|
+| Catalog, event details, reviews, categories, venues, organizers | read | read | read (+ own drafts) | read |
+| Create/edit/publish/cancel/delete events, ticket types | – | – | own events | all |
+| Orders: create, pay | – | own | – | – |
+| Orders, tickets, profile: read / cancel | – | own | tickets of own events | all |
+| Check-in, sales report | – | – | own events | all |
+| Venues create/delete, attendees list, top-events report | – | – | – | ✔ |
+
 ## Database
 
 PostgreSQL via EF Core (Fluent API configurations in `Infrastructure/Configurations`).
@@ -143,7 +189,7 @@ PostgreSQL via EF Core (Fluent API configurations in `Infrastructure/Configurati
 
 ### Demo data
 
-When `Database:SeedDemoData` is `true` and the database is empty, the API seeds 4 venues, 3 organizers,
+When `Database:SeedDemoData` is `true` and the database is empty, the API seeds the demo accounts above, 4 venues, 3 organizers,
 8 events (published, draft, cancelled and one past event with check-ins and reviews), 5 attendees
 (`alice@example.com`, `bob@example.com`, `carol@example.com`, `dave@example.com`, `eve@example.com`)
 and 6 paid orders. Event dates are relative to the current date, so upcoming events are always in the future.

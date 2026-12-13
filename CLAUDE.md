@@ -7,10 +7,13 @@ Stack: .NET 10, ASP.NET Core Web API, EF Core 10 + PostgreSQL (Npgsql).
 
 ## Architecture (Clean Architecture)
 
-- `Domain/` — entities, enums, repository interfaces. No external dependencies.
-- `Application/` — DTOs, service interfaces (`I*Service`) and services with business logic.
-- `Infrastructure/` — `AppDbContext`, Fluent API configurations, migrations, repositories.
-- `WebApi/` — controllers, middlewares, hosted services, `Program.cs`.
+- `Domain/` — entities and enums only. No external dependencies.
+- `Application/` — DTOs, FluentValidation validators, service interfaces (`I*Service`) and services with business logic,
+  abstractions (`Abstractions/`: repositories, `IUnitOfWork`, `ICacheService`, `ICurrentUser`, `ITokenService`, `IEmailService`).
+  No EF Core here.
+- `Infrastructure/` — `AppDbContext`, Fluent API configurations, migrations, repositories (SQL projections), caching,
+  security (password hasher, JWT), email, seeding.
+- `WebApi/` — controllers, exception handler, filters, auth setup, background services, `Program.cs`.
 
 ## Working rules
 
@@ -37,3 +40,6 @@ dotnet ef database update --project Infrastructure --startup-project WebApi
 - Controllers in `WebApi/Controllers`, service interfaces named `I<Entity>Service`.
 - Entities never leave the API — only DTOs.
 - All dates are stored in UTC.
+- Every endpoint requires authentication unless marked `[AllowAnonymous]`; roles via `[Authorize(Roles = Roles.X)]`;
+  resource ownership is checked in the services through `ICurrentUser`.
+- Business errors are thrown as `NotFound/Conflict/BadRequest/Unauthorized/ForbiddenException`; never return HTTP codes from Application.

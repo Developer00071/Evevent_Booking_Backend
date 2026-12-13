@@ -8,7 +8,6 @@ public sealed class CreateOrderDtoValidator : AbstractValidator<CreateOrderDto>
 {
     public CreateOrderDtoValidator()
     {
-        RuleFor(dto => dto.AttendeeId).GreaterThan(0);
         RuleFor(dto => dto.Items).NotEmpty().WithMessage("At least one order item is required.");
         RuleForEach(dto => dto.Items).ChildRules(item =>
         {

@@ -1,9 +1,13 @@
 using Application.Abstractions.Caching;
+using Application.Abstractions.Email;
+using Application.Abstractions.Security;
 using Application.Abstractions.Persistence;
 using Infrastructure.Caching;
 using Infrastructure.Data;
+using Infrastructure.Email;
 using Infrastructure.HealthChecks;
 using Infrastructure.Repositories;
+using Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Configuration;
@@ -43,6 +47,11 @@ public static class DependencyInjection
         services.AddScoped<ITicketRepository, TicketRepository>();
         services.AddScoped<IReviewRepository, ReviewRepository>();
         services.AddScoped<IReportRepository, ReportRepository>();
+        services.AddScoped<IUserRepository, UserRepository>();
+
+        services.AddSingleton<IPasswordHasher, PasswordHasher>();
+        services.AddSingleton<ITokenService, JwtTokenService>();
+        services.AddScoped<IEmailService, LoggingEmailService>();
 
         var healthChecks = services.AddHealthChecks()
             .AddDbContextCheck<AppDbContext>("postgresql", HealthStatus.Unhealthy);

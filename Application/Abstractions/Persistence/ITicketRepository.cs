@@ -6,7 +6,6 @@ namespace Application.Abstractions.Persistence;
 
 public interface ITicketRepository
 {
-    Task<TicketDto?> GetDtoByCodeAsync(Guid code, CancellationToken cancellationToken);
     Task<PagedResponse<TicketDto>> GetByAttendeePagedAsync(int attendeeId, PageRequest pageRequest, CancellationToken cancellationToken);
 
     /// <summary>Tracked ticket with its order and ticket type (and event).</summary>

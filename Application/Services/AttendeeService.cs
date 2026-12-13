@@ -1,4 +1,5 @@
 using Application.Abstractions.Persistence;
+using Application.Abstractions.Security;
 using Application.Common;
 using Application.DTOs;
 using Application.Exceptions;
@@ -13,6 +14,7 @@ public class AttendeeService(
     IOrderRepository orderRepository,
     ITicketRepository ticketRepository,
     IUnitOfWork unitOfWork,
+    ICurrentUser currentUser,
     TimeProvider timeProvider) : IAttendeeService
 {
     public async Task<AttendeeDto> CreateAsync(CreateAttendeeDto dto, CancellationToken cancellationToken = default)
@@ -39,6 +41,7 @@ public class AttendeeService(
 
     public async Task UpdateProfileAsync(int id, UpdateAttendeeProfileDto dto, CancellationToken cancellationToken = default)
     {
+        currentUser.EnsureIsAttendeeOrAdmin(id);
         var attendee = await attendeeRepository.GetWithProfileAsync(id, cancellationToken)
             ?? throw NotFoundException.For("Attendee");
         attendee.Profile ??= new AttendeeProfile { AttendeeId = id };
@@ -62,6 +65,7 @@ public class AttendeeService(
 
     private async Task EnsureExistsAsync(int id, CancellationToken cancellationToken)
     {
+        currentUser.EnsureIsAttendeeOrAdmin(id);
         if (!await attendeeRepository.ExistsAsync(id, cancellationToken))
         {
             throw NotFoundException.For("Attendee");

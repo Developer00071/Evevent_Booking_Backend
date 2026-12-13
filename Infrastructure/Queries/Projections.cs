@@ -67,6 +67,7 @@ public static class Projections
             City = eventEntity.Venue.City,
             Capacity = eventEntity.Venue.Capacity
         },
+        OrganizerId = eventEntity.OrganizerId,
         OrganizerName = eventEntity.Organizer.CompanyName,
         Categories = eventEntity.Categories
             .OrderBy(category => category.Name)
@@ -101,6 +102,7 @@ public static class Projections
     public static readonly Expression<Func<Order, OrderDto>> Order = order => new OrderDto
     {
         Id = order.Id,
+        AttendeeId = order.AttendeeId,
         Status = order.Status,
         TotalAmount = order.TotalAmount,
         CreatedAt = order.CreatedAt,

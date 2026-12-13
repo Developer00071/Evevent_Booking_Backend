@@ -17,3 +17,9 @@ public sealed class ConflictException(string message) : AppException(message);
 
 /// <summary>The request is invalid from the business point of view (HTTP 400).</summary>
 public sealed class BadRequestException(string message) : AppException(message);
+
+/// <summary>Authentication failed: missing, invalid or expired credentials (HTTP 401).</summary>
+public sealed class UnauthorizedException(string message) : AppException(message);
+
+/// <summary>The user is authenticated but not allowed to access the resource (HTTP 403).</summary>
+public sealed class ForbiddenException(string message = "You do not have access to this resource.") : AppException(message);
