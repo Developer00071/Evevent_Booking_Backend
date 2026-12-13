@@ -35,6 +35,15 @@ public class AttendeesController(IAttendeeService attendeeService) : ControllerB
         return Created($"/api/attendees/{attendee.Id}", Response<AttendeeDto>.Ok(attendee, "Attendee registered."));
     }
 
+    /// <summary>Returns the attendee profile (own profile, or any for admins).</summary>
+    [HttpGet("{id:int}/profile")]
+    [ProducesResponseType<Response<AttendeeProfileDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<Response<AttendeeProfileDto>>> GetProfile(int id, CancellationToken cancellationToken)
+    {
+        return Ok(Response<AttendeeProfileDto>.Ok(await attendeeService.GetProfileAsync(id, cancellationToken)));
+    }
+
     /// <summary>Creates or replaces the attendee profile (own profile, or any for admins).</summary>
     [HttpPut("{id:int}/profile")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

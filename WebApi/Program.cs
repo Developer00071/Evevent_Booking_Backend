@@ -34,7 +34,7 @@ app.UseSecurityHeaders();
 if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
 {
     app.UseSwagger();
-    app.UseSwaggerUI(options => options.DocumentTitle = "Event Booking API");
+    app.UseSwaggerUI(options => options.DocumentTitle = "TripTix API");
 }
 
 if (!app.Environment.IsDevelopment())

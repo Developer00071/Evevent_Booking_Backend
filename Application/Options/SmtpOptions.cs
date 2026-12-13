@@ -39,7 +39,7 @@ public sealed class SmtpOptions : IValidatableObject
     public string From { get; init; } = string.Empty;
 
     [Required]
-    public string FromName { get; init; } = "Event Booking";
+    public string FromName { get; init; } = "TripTix";
 
     /// <summary>Folder for .eml files when DeliveryMethod is PickupDirectory.</summary>
     public string PickupDirectory { get; init; } = "emails";

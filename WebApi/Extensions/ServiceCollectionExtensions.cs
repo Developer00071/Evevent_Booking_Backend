@@ -65,7 +65,7 @@ public static class ServiceCollectionExtensions
         {
             options.SwaggerDoc("v1", new OpenApiInfo
             {
-                Title = "Event Booking API",
+                Title = "TripTix API",
                 Version = "v1",
                 Description = "Events, ticket types, orders with a 15-minute reservation, check-in, reviews and sales reports. " +
                               "Successful responses are wrapped in { success, data, message }; errors are RFC 9457 ProblemDetails."

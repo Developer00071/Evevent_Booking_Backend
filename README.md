@@ -1,9 +1,11 @@
-# Event Booking Platform
+# ✈️ TripTix — Event Booking Platform
 
-REST API for event booking: venues, organizers, categories, events, ticket types,
-orders with a 15-minute reservation, tickets with check-in, reviews and sales reports.
+*Tickets to your next adventure.* A full-stack event booking platform: venues, organizers, categories, events,
+ticket types, orders with a 15-minute reservation, boarding-pass tickets with check-in, reviews and sales reports.
 
-**Stack:** .NET 10 · ASP.NET Core Web API · EF Core 10 · PostgreSQL · JWT · Redis (HybridCache, queue, locks) · MailKit · FluentValidation · Serilog · Swagger
+**Backend:** .NET 10 · ASP.NET Core Web API · EF Core 10 · PostgreSQL · JWT · Redis (HybridCache, queue, locks) · MailKit · FluentValidation · Serilog · Swagger
+
+**Frontend:** React 19 (JavaScript) · Vite · React Router · Axios · react-hook-form · Tailwind CSS
 
 > The full README (architecture, DB schema, endpoints, Docker, security) is coming in later stages.
 
@@ -19,6 +21,16 @@ dotnet user-secrets set "Jwt:Key" "<random-string-at-least-32-characters>" --pro
 # 2. Run — in Development pending migrations and demo data are applied automatically
 dotnet run --project WebApi
 ```
+
+Frontend (requires Node.js 20+), in a second terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173` — the Vite dev server proxies `/api` to the API on `http://localhost:5147`.
 
 To apply migrations manually instead:
 
@@ -140,6 +152,29 @@ WebApi ──► Application ──► Domain
 event details (1 min) and categories (1 h). Entries are invalidated by tags: changing an event clears its details
 and the catalog; creating, cancelling or expiring an order clears the details of that event (ticket availability).
 Without Redis the API works with the in-memory cache only.
+
+## Frontend
+
+`frontend/` — React (JavaScript) single-page app built with Vite and Tailwind CSS.
+
+| Feature | Implementation |
+|---|---|
+| API client | Axios instance (`src/api/client.js`), base URL from `VITE_API_BASE_URL`; adds the access token to every request; on `401` refreshes the session once (concurrent requests share one refresh) and retries |
+| Session | Access token kept **in memory only**; the refresh token is an HttpOnly cookie, so the session is restored on page reload without storing tokens in `localStorage` |
+| Auth & roles | `AuthContext`, `RequireAuth` route guard with roles, navigation and buttons shown by role (attendee / organizer / admin) |
+| Pages | Sign in / sign up (attendee or organizer), email confirmation, forgot / reset password; event catalog with search, filters, sorting and pagination (state in the URL); event details with ticket purchase and reviews; create / edit event, ticket types, publish / cancel / delete, sales report; my orders (15-minute countdown, pay, cancel) and my tickets; organizer dashboard with check-in by ticket code; admin (top events, venues, attendees, organizers); profile and password change |
+| Forms | react-hook-form with client rules mirroring the API; server ProblemDetails errors shown next to the fields |
+| Design | Travel theme: events as destination postcards (city codes, "departs" stamps), tickets as boarding passes with a barcode, itinerary-style orders |
+| Effects | Animated aurora hero with a paper plane flying along a dashed route, sunset gradient text, glass header, 3D tilt cards with cursor glare, reveal-on-scroll, count-up stats, destination marquee, shimmer skeletons, confetti after payment, page transitions — pure CSS/React, no animation libraries; all motion is disabled for `prefers-reduced-motion` |
+| UX | Loading and empty states everywhere, responsive layout with a mobile menu, one consistent design system |
+| Security | User content is rendered as text (React escaping, no `dangerouslySetInnerHTML`) |
+
+Environment (`frontend/.env.example`):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `VITE_API_BASE_URL` | `/api` | API base URL used by the browser |
+| `VITE_API_PROXY_TARGET` | `http://localhost:5147` | where the dev server forwards `/api` |
 
 ## Tests
 

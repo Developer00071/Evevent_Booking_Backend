@@ -39,6 +39,22 @@ public class AttendeeService(
     public Task<PagedResponse<AttendeeDto>> GetPagedAsync(PageRequest pageRequest, CancellationToken cancellationToken = default) =>
         attendeeRepository.GetPagedAsync(pageRequest, cancellationToken);
 
+    public async Task<AttendeeProfileDto> GetProfileAsync(int id, CancellationToken cancellationToken = default)
+    {
+        currentUser.EnsureIsAttendeeOrAdmin(id);
+        var attendee = await attendeeRepository.GetWithProfileAsync(id, cancellationToken)
+            ?? throw NotFoundException.For("Attendee");
+        return new AttendeeProfileDto
+        {
+            AttendeeId = attendee.Id,
+            FullName = attendee.FullName,
+            Email = attendee.Email,
+            DateOfBirth = attendee.Profile?.DateOfBirth,
+            City = attendee.Profile?.City,
+            Bio = attendee.Profile?.Bio
+        };
+    }
+
     public async Task UpdateProfileAsync(int id, UpdateAttendeeProfileDto dto, CancellationToken cancellationToken = default)
     {
         currentUser.EnsureIsAttendeeOrAdmin(id);
