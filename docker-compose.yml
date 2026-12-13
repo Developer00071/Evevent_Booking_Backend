@@ -1,0 +1,97 @@
+# TripTix — the whole stack with one command:
+#   cp .env.example .env   (then set POSTGRES_PASSWORD and JWT_KEY)
+#   docker compose up --build
+#
+#   App ............ http://localhost:8080
+#   Swagger ........ http://localhost:8080/swagger
+#   Mail inbox ..... http://localhost:8025  (Mailpit catches every email)
+
+name: triptix
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-eventbooking}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # Uncomment to reach the database from the host (e.g. with pgAdmin):
+    # ports:
+    #   - "5433:5432"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+
+  api:
+    build:
+      context: .
+      dockerfile: WebApi/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-eventbooking};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD}
+      ConnectionStrings__Redis: redis:6379
+      Jwt__Key: ${JWT_KEY:?Set JWT_KEY in .env (at least 32 characters)}
+      # Migrations and seed data are applied when the container starts
+      Database__MigrateOnStartup: "true"
+      Database__SeedDemoData: ${SEED_DEMO_DATA:-true}
+      Seed__AdminEmail: ${ADMIN_EMAIL:-}
+      Seed__AdminPassword: ${ADMIN_PASSWORD:-}
+      Smtp__DeliveryMethod: Smtp
+      Smtp__Host: mailpit
+      Smtp__Port: "1025"
+      Smtp__UseSsl: "false"
+      Smtp__From: ${MAIL_FROM:-no-reply@triptix.local}
+      Smtp__FromName: TripTix
+      Auth__FrontendBaseUrl: ${PUBLIC_URL:-http://localhost:8080}
+      Cors__AllowedOrigins__0: ${PUBLIC_URL:-http://localhost:8080}
+      Swagger__Enabled: ${SWAGGER_ENABLED:-true}
+      # nginx terminates the connection in front of the API; enable HTTPS at the edge (load balancer / TLS proxy) in production
+      ReverseProxy__Enabled: "true"
+      Https__Enforce: "false"
+    # The API is reachable only through the frontend's nginx (no public port), so X-Forwarded-For can be trusted.
+    expose:
+      - "8080"
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${APP_PORT:-8080}:80"
+
+volumes:
+  postgres-data:
+  redis-data:

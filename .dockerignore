@@ -1,0 +1,18 @@
+# Keep the API build context small and free of local artifacts and secrets
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/.vs/
+**/.vscode/
+**/.idea/
+**/*.user
+.git/
+.emails/
+frontend/
+tests/
+**/appsettings.Local.json
+**/.env
+**/.env.*
+!**/.env.example
+*.md

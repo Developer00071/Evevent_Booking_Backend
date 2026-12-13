@@ -9,6 +9,27 @@ ticket types, orders with a 15-minute reservation, boarding-pass tickets with ch
 
 > The full README (architecture, DB schema, endpoints, Docker, security) is coming in later stages.
 
+## Quick start with Docker (one command)
+
+Requirements: Docker Desktop.
+
+```bash
+cp .env.example .env        # then set POSTGRES_PASSWORD and JWT_KEY
+docker compose up --build
+```
+
+| Service | URL |
+|---|---|
+| TripTix app | http://localhost:8080 |
+| Swagger | http://localhost:8080/swagger |
+| Health | http://localhost:8080/health |
+| Mailpit (all emails) | http://localhost:8025 |
+
+The stack: **postgres** (data volume) · **redis** (cache, email queue, locks) · **api** (ASP.NET Core) ·
+**frontend** (nginx serving the React build and proxying `/api`, `/swagger`, `/health` to the API) · **mailpit** (SMTP catcher).
+Migrations and demo data are applied automatically when the API starts; demo accounts use the password `Demo123!`.
+Stop with `docker compose down` (add `-v` to delete the database volume).
+
 ## Quick start (local)
 
 Requirements: .NET 10 SDK, PostgreSQL 14+, `dotnet-ef` tool (`dotnet tool install -g dotnet-ef`).
@@ -101,6 +122,23 @@ Generate a strong JWT key in PowerShell:
 
 Non-secret development values (local SMTP on port 1025, CORS for `http://localhost:5173`)
 are in `WebApi/appsettings.Development.json`.
+
+### Docker variables (`.env`)
+
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `POSTGRES_PASSWORD` | yes | – | database password |
+| `JWT_KEY` | yes | – | JWT signing key, 32+ characters |
+| `POSTGRES_DB`, `POSTGRES_USER` | no | `eventbooking`, `postgres` | database name and user |
+| `PUBLIC_URL` | no | `http://localhost:8080` | public address (email links, CORS) |
+| `APP_PORT`, `MAILPIT_UI_PORT` | no | `8080`, `8025` | host ports |
+| `SEED_DEMO_DATA` | no | `true` | demo events and accounts |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | no | – | creates the first admin |
+| `MAIL_FROM`, `SWAGGER_ENABLED` | no | `no-reply@triptix.local`, `true` | sender address, Swagger UI |
+
+In Docker the API is not published on a host port: it is reachable only through nginx, so `X-Forwarded-For`
+is trusted (`ReverseProxy:Enabled`) and rate limiting sees the real client IP. TLS should be terminated in front of
+nginx in a real deployment (the refresh cookie is `Secure`; browsers allow it on `http://localhost` only).
 
 ### Production / Docker — environment variables
 

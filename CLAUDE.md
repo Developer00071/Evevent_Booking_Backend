@@ -32,6 +32,7 @@ Stack: .NET 10, ASP.NET Core Web API, EF Core 10 + PostgreSQL (Npgsql).
 dotnet build
 dotnet test                      # unit + integration (integration needs PostgreSQL, see README "Tests")
 dotnet run --project WebApi
+docker compose up --build        # whole stack: postgres, redis, api, frontend (nginx), mailpit
 dotnet ef migrations add <Name> --project Infrastructure --startup-project WebApi
 dotnet ef database update --project Infrastructure --startup-project WebApi
 ```

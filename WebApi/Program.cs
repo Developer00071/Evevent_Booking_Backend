@@ -1,6 +1,7 @@
 using Application;
 using Infrastructure;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Serilog;
 using WebApi.BackgroundServices;
 using WebApi.Extensions;
@@ -21,9 +22,27 @@ builder.Services
     .AddApiSecurity(builder.Configuration);
 builder.Services.AddHostedService<OrderExpirationService>();
 
+// Behind nginx (Docker) the client IP and scheme come from X-Forwarded-* headers. Enabled only via configuration,
+// because trusting these headers on a directly exposed API would let clients spoof their IP (and bypass rate limiting).
+var behindReverseProxy = builder.Configuration.GetValue<bool>("ReverseProxy:Enabled");
+if (behindReverseProxy)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.KnownIPNetworks.Clear(); // the proxy is on the private Docker network
+        options.KnownProxies.Clear();
+    });
+}
+
 var app = builder.Build();
 
 await app.InitializeDatabaseAsync();
+
+if (behindReverseProxy)
+{
+    app.UseForwardedHeaders();
+}
 
 // Request logging is the outermost middleware, so it logs the final status code set by the exception handler.
 app.UseSerilogRequestLogging();
@@ -31,13 +50,15 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseSecurityHeaders();
 
-if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
+var swaggerEnabled = app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled");
+if (swaggerEnabled)
 {
     app.UseSwagger();
     app.UseSwaggerUI(options => options.DocumentTitle = "TripTix API");
 }
 
-if (!app.Environment.IsDevelopment())
+// HTTPS + HSTS outside Development. Can be turned off when TLS is terminated by a proxy in front of the API.
+if (!app.Environment.IsDevelopment() && app.Configuration.GetValue("Https:Enforce", true))
 {
     app.UseHsts();
     app.UseHttpsRedirection();
@@ -49,6 +70,12 @@ app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapControllers();
+// The API has no home page: send people to the documentation instead of an empty 401.
+app.MapGet("/", () => swaggerEnabled
+        ? Results.Redirect("/swagger")
+        : Results.Ok(new { name = "TripTix API", health = "/health" }))
+    .AllowAnonymous()
+    .ExcludeFromDescription();
 app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthCheckResponseWriter.WriteAsync })
     .AllowAnonymous();
 
