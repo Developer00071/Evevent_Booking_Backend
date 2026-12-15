@@ -1,0 +1,10 @@
+# Local image for networks where Docker Hub / the .NET SDK image cannot be downloaded.
+# Nothing is compiled inside Docker: scripts/docker-local.ps1 builds the React app and publishes the API
+# on the host into .local-publish/ (React build in wwwroot), and this file only packs it into the runtime image.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+ENV ASPNETCORE_HTTP_PORTS=8080
+COPY .local-publish/ .
+USER $APP_UID
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "WebApi.dll"]

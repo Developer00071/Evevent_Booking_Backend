@@ -50,6 +50,14 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseSecurityHeaders();
 
+// Local single-container mode: the API also serves the React build from wwwroot (no nginx needed).
+var serveFrontend = app.Configuration.GetValue<bool>("Frontend:Serve");
+if (serveFrontend)
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
+
 var swaggerEnabled = app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled");
 if (swaggerEnabled)
 {
@@ -70,12 +78,21 @@ app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapControllers();
-// The API has no home page: send people to the documentation instead of an empty 401.
-app.MapGet("/", () => swaggerEnabled
-        ? Results.Redirect("/swagger")
-        : Results.Ok(new { name = "TripTix API", health = "/health" }))
-    .AllowAnonymous()
-    .ExcludeFromDescription();
+if (serveFrontend)
+{
+    // Every non-API route without a file extension is a React Router page (files like /assets/*.js are
+    // served by the static files middleware); /api, /swagger and /health keep their own responses.
+    app.MapFallbackToFile("{**path:nonfile:regex(^(?!api/|api$|swagger|health).*$)}", "index.html").AllowAnonymous();
+}
+else
+{
+    // The API has no home page: send people to the documentation instead of an empty 401.
+    app.MapGet("/", () => swaggerEnabled
+            ? Results.Redirect("/swagger")
+            : Results.Ok(new { name = "TripTix API", health = "/health" }))
+        .AllowAnonymous()
+        .ExcludeFromDescription();
+}
 app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthCheckResponseWriter.WriteAsync })
     .AllowAnonymous();
 

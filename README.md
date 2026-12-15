@@ -32,6 +32,20 @@ The stack: **postgres** (data volume) · **redis** (cache, email queue, locks) �
 Migrations and demo data are applied automatically when the API starts; demo accounts use the password `Demo123!`.
 Stop with `docker compose down` (add `-v` to delete the database volume).
 
+### Local single-container variant (slow or restricted network)
+
+If Docker Hub or the .NET SDK image cannot be downloaded, run TripTix with only four images
+(`postgres`, `redis`, `mailpit`, `mcr.microsoft.com/dotnet/aspnet:10.0`). The React app and the API are built
+on your computer and packed into one container — the API also serves the website:
+
+```bash
+scripts\docker-local.cmd
+```
+
+Same addresses: http://localhost:8080 (app and `/swagger`), http://localhost:8025 (Mailpit).
+Stop with `docker compose -f docker-compose.local.yml down`. When the network allows, switch back to the main
+variant (`docker compose -f docker-compose.local.yml down`, then `docker compose up --build`).
+
 ## Quick start (local)
 
 Requirements: .NET 10 SDK, PostgreSQL 14+, `dotnet-ef` tool (`dotnet tool install -g dotnet-ef`).

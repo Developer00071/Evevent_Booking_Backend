@@ -43,6 +43,7 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 *.local
+!docker/Dockerfile.local
 
 # ---------- Environment ----------
 .env
@@ -56,3 +57,6 @@ desktop.ini
 
 # Development emails saved by the pickup-directory sender
 .emails/
+
+# Local Docker build output (scripts/docker-local.ps1)
+.local-publish/
